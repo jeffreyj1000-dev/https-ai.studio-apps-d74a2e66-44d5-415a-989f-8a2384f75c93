@@ -1,0 +1,254 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidMode(mode) {
+      return mode is string && mode in ['ARCADE', 'ENDLESS'];
+    }
+
+    function isValidRank(rank) {
+      return rank is string && rank in ['S+', 'S', 'A', 'B', 'C'];
+    }
+
+    function isValidLeaderboardEntry(data, userId, expectedMode) {
+      return data.keys().hasAll([
+               'userId', 'pilotName', 'jetId', 'jetCallsign', 'mode',
+               'score', 'stageReached', 'endlessWave', 'pilotRank',
+               'maxCombo', 'enemiesDestroyed', 'medalsCollected',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'pilotName', 'jetId', 'jetCallsign', 'mode',
+               'score', 'stageReached', 'endlessWave', 'pilotRank',
+               'maxCombo', 'enemiesDestroyed', 'medalsCollected',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.pilotName is string &&
+             data.pilotName.size() >= 1 && data.pilotName.size() <= 30 &&
+             data.jetId is string &&
+             data.jetId.size() >= 1 && data.jetId.size() <= 40 &&
+             data.jetCallsign is string &&
+             data.jetCallsign.size() >= 1 && data.jetCallsign.size() <= 40 &&
+             isValidMode(data.mode) &&
+             data.mode == expectedMode &&
+             data.score is int &&
+             data.score >= 0 && data.score <= 999999999 &&
+             data.stageReached is int &&
+             data.stageReached >= 1 && data.stageReached <= 100 &&
+             data.endlessWave is int &&
+             data.endlessWave >= 1 && data.endlessWave <= 9999 &&
+             isValidRank(data.pilotRank) &&
+             data.maxCombo is int &&
+             data.maxCombo >= 0 && data.maxCombo <= 99 &&
+             data.enemiesDestroyed is int &&
+             data.enemiesDestroyed >= 0 && data.enemiesDestroyed <= 999999 &&
+             data.medalsCollected is int &&
+             data.medalsCollected >= 0 && data.medalsCollected <= 999999 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidPilotRunRecord(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'jetId', 'jetCallsign', 'mode', 'score',
+               'combatScore', 'medalScore', 'cancelBonusScore', 'clearBonusScore',
+               'stageReached', 'endlessWave', 'pilotRank',
+               'maxCombo', 'enemiesDestroyed', 'medalsCollected', 'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'jetId', 'jetCallsign', 'mode', 'score',
+               'combatScore', 'medalScore', 'cancelBonusScore', 'clearBonusScore',
+               'stageReached', 'endlessWave', 'pilotRank',
+               'maxCombo', 'enemiesDestroyed', 'medalsCollected', 'createdAt'
+             ]) &&
+             data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.jetId is string &&
+             data.jetId.size() >= 1 && data.jetId.size() <= 40 &&
+             data.jetCallsign is string &&
+             data.jetCallsign.size() >= 1 && data.jetCallsign.size() <= 40 &&
+             isValidMode(data.mode) &&
+             data.score is int && data.score >= 0 && data.score <= 999999999 &&
+             data.combatScore is int && data.combatScore >= 0 && data.combatScore <= 999999999 &&
+             data.medalScore is int && data.medalScore >= 0 && data.medalScore <= 999999999 &&
+             data.cancelBonusScore is int && data.cancelBonusScore >= 0 && data.cancelBonusScore <= 999999999 &&
+             data.clearBonusScore is int && data.clearBonusScore >= 0 && data.clearBonusScore <= 999999999 &&
+             data.stageReached is int && data.stageReached >= 1 && data.stageReached <= 100 &&
+             data.endlessWave is int && data.endlessWave >= 1 && data.endlessWave <= 9999 &&
+             isValidRank(data.pilotRank) &&
+             data.maxCombo is int && data.maxCombo >= 0 && data.maxCombo <= 99 &&
+             data.enemiesDestroyed is int && data.enemiesDestroyed >= 0 && data.enemiesDestroyed <= 999999 &&
+             data.medalsCollected is int && data.medalsCollected >= 0 && data.medalsCollected <= 999999 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidTrophyLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'pilotName', 'favoriteJetId', 'favoriteJetCallsign',
+               'trophyLevel', 'trophyPoints', 'unlockedCount',
+               'platinumCount', 'goldCount', 'silverCount', 'bronzeCount',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'pilotName', 'favoriteJetId', 'favoriteJetCallsign',
+               'trophyLevel', 'trophyPoints', 'unlockedCount',
+               'platinumCount', 'goldCount', 'silverCount', 'bronzeCount',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.pilotName is string &&
+             data.pilotName.size() >= 1 && data.pilotName.size() <= 30 &&
+             data.favoriteJetId is string &&
+             data.favoriteJetId.size() >= 1 && data.favoriteJetId.size() <= 40 &&
+             data.favoriteJetCallsign is string &&
+             data.favoriteJetCallsign.size() >= 1 && data.favoriteJetCallsign.size() <= 40 &&
+             data.trophyLevel is int &&
+             data.trophyLevel >= 1 && data.trophyLevel <= 100 &&
+             data.platinumCount is int &&
+             data.platinumCount >= 0 && data.platinumCount <= 1 &&
+             data.goldCount is int &&
+             data.goldCount >= 0 && data.goldCount <= 11 &&
+             data.silverCount is int &&
+             data.silverCount >= 0 && data.silverCount <= 25 &&
+             data.bronzeCount is int &&
+             data.bronzeCount >= 0 && data.bronzeCount <= 63 &&
+             data.unlockedCount is int &&
+             data.unlockedCount >= 0 && data.unlockedCount <= 100 &&
+             data.unlockedCount == (data.platinumCount + data.goldCount + data.silverCount + data.bronzeCount) &&
+             data.trophyPoints is int &&
+             data.trophyPoints >= 0 && data.trophyPoints <= 2985 &&
+             data.trophyPoints == (data.platinumCount * 300 + data.goldCount * 90 + data.silverCount * 30 + data.bronzeCount * 15) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    // Global Arcade / Campaign Leadership Board (one personal-best entry per pilot)
+    match /arcade_leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().score >= 0 && existing().score <= 999999999;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming(), userId, 'ARCADE');
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming(), userId, 'ARCADE') &&
+                       incoming().userId == existing().userId &&
+                       incoming().mode == existing().mode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().score >= existing().score &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'pilotName', 'jetId', 'jetCallsign', 'score',
+                         'stageReached', 'endlessWave', 'pilotRank',
+                         'maxCombo', 'enemiesDestroyed', 'medalsCollected', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Global Endless Mode Leadership Board (one personal-best entry per pilot)
+    match /endless_leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().score >= 0 && existing().score <= 999999999;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming(), userId, 'ENDLESS');
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming(), userId, 'ENDLESS') &&
+                       incoming().userId == existing().userId &&
+                       incoming().mode == existing().mode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().score >= existing().score &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'pilotName', 'jetId', 'jetCallsign', 'score',
+                         'stageReached', 'endlessWave', 'pilotRank',
+                         'maxCombo', 'enemiesDestroyed', 'medalsCollected', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Global PlayStation-Style Trophy Leaderboard (one entry per pilot)
+    match /trophy_leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().trophyPoints >= 0 && existing().trophyPoints <= 2985;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidTrophyLeaderboardEntry(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidTrophyLeaderboardEntry(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().trophyPoints >= existing().trophyPoints &&
+                       incoming().unlockedCount >= existing().unlockedCount &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'pilotName', 'favoriteJetId', 'favoriteJetCallsign',
+                         'trophyLevel', 'trophyPoints', 'unlockedCount',
+                         'platinumCount', 'goldCount', 'silverCount', 'bronzeCount',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Personal Sortie Run History (strictly isolated to owner)
+    match /users/{userId}/runs/{runId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(runId);
+      allow list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidId(runId) &&
+                       isValidPilotRunRecord(incoming(), userId);
+
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(runId);
+    }
+  }
+}

@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public squadron high-score record for a pilot in Arcade or Endless mode.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the pilot."
+        },
+        "pilotName": {
+          "type": "string",
+          "description": "Public pilot callsign / display name."
+        },
+        "jetId": {
+          "type": "string",
+          "description": "Identifier of the JetType flown."
+        },
+        "jetCallsign": {
+          "type": "string",
+          "description": "Display callsign of the JetType flown."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["ARCADE", "ENDLESS"],
+          "description": "Game mode for the score record."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Total final score achieved."
+        },
+        "stageReached": {
+          "type": "integer",
+          "description": "Highest stage reached in the run (1 to 3)."
+        },
+        "endlessWave": {
+          "type": "integer",
+          "description": "Wave reached in Endless mode (1+)."
+        },
+        "pilotRank": {
+          "type": "string",
+          "enum": ["S+", "S", "A", "B", "C"],
+          "description": "Calculated arcade pilot rank grade."
+        },
+        "maxCombo": {
+          "type": "integer",
+          "description": "Highest score multiplier chain reached."
+        },
+        "enemiesDestroyed": {
+          "type": "integer",
+          "description": "Number of hostiles destroyed."
+        },
+        "medalsCollected": {
+          "type": "integer",
+          "description": "Number of score medals collected."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was first created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the record was last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "pilotName",
+        "jetId",
+        "jetCallsign",
+        "mode",
+        "score",
+        "stageReached",
+        "endlessWave",
+        "pilotRank",
+        "maxCombo",
+        "enemiesDestroyed",
+        "medalsCollected",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PilotRunRecord": {
+      "title": "PilotRunRecord",
+      "description": "Private sortie history entry with full score-system breakdown for the authenticated pilot.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the pilot."
+        },
+        "jetId": {
+          "type": "string",
+          "description": "Identifier of the JetType flown."
+        },
+        "jetCallsign": {
+          "type": "string",
+          "description": "Display callsign of the JetType flown."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["ARCADE", "ENDLESS"],
+          "description": "Game mode played."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Total final score."
+        },
+        "combatScore": {
+          "type": "integer",
+          "description": "Score earned from hits, kills, and bosses."
+        },
+        "medalScore": {
+          "type": "integer",
+          "description": "Score earned from medals and chain multipliers."
+        },
+        "cancelBonusScore": {
+          "type": "integer",
+          "description": "Score earned from bullet-cancel conversions."
+        },
+        "clearBonusScore": {
+          "type": "integer",
+          "description": "Score earned from stage/sector clear & no-miss bonuses."
+        },
+        "stageReached": {
+          "type": "integer",
+          "description": "Stage number reached (1 to 3)."
+        },
+        "endlessWave": {
+          "type": "integer",
+          "description": "Endless wave reached (1+)."
+        },
+        "pilotRank": {
+          "type": "string",
+          "enum": ["S+", "S", "A", "B", "C"],
+          "description": "Calculated arcade pilot rank grade."
+        },
+        "maxCombo": {
+          "type": "integer",
+          "description": "Peak score multiplier chain."
+        },
+        "enemiesDestroyed": {
+          "type": "integer",
+          "description": "Hostiles destroyed."
+        },
+        "medalsCollected": {
+          "type": "integer",
+          "description": "Medals claimed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of sortie completion (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "jetId",
+        "jetCallsign",
+        "mode",
+        "score",
+        "combatScore",
+        "medalScore",
+        "cancelBonusScore",
+        "clearBonusScore",
+        "stageReached",
+        "endlessWave",
+        "pilotRank",
+        "maxCombo",
+        "enemiesDestroyed",
+        "medalsCollected",
+        "createdAt"
+      ]
+    },
+    "TrophyLeaderboardEntry": {
+      "title": "TrophyLeaderboardEntry",
+      "description": "Global PlayStation-style Trophy Leaderboard record per pilot across all 100 achievements.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the pilot."
+        },
+        "pilotName": {
+          "type": "string",
+          "description": "Public pilot callsign / display name."
+        },
+        "favoriteJetId": {
+          "type": "string",
+          "description": "Identifier of the pilot's active JetType."
+        },
+        "favoriteJetCallsign": {
+          "type": "string",
+          "description": "Display callsign of the pilot's active JetType."
+        },
+        "trophyLevel": {
+          "type": "integer",
+          "description": "PlayStation-style Trophy Level (1 to 100)."
+        },
+        "trophyPoints": {
+          "type": "integer",
+          "description": "Total earned trophy points (0 to 2985)."
+        },
+        "unlockedCount": {
+          "type": "integer",
+          "description": "Total unlocked trophies out of 100."
+        },
+        "platinumCount": {
+          "type": "integer",
+          "description": "Platinum trophies earned (0 or 1)."
+        },
+        "goldCount": {
+          "type": "integer",
+          "description": "Gold trophies earned (0 to 11)."
+        },
+        "silverCount": {
+          "type": "integer",
+          "description": "Silver trophies earned (0 to 25)."
+        },
+        "bronzeCount": {
+          "type": "integer",
+          "description": "Bronze trophies earned (0 to 63)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "pilotName",
+        "favoriteJetId",
+        "favoriteJetCallsign",
+        "trophyLevel",
+        "trophyPoints",
+        "unlockedCount",
+        "platinumCount",
+        "goldCount",
+        "silverCount",
+        "bronzeCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/arcade_leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global Campaign / Arcade high-score leaderboard, one best record per pilot."
+    },
+    "/endless_leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global Endless Mode high-score leaderboard, one best record per pilot."
+    },
+    "/trophy_leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/TrophyLeaderboardEntry" },
+      "description": "Global PlayStation-style 100-Trophy Achievement Leaderboard, one record per pilot."
+    },
+    "/users/{userId}/runs/{runId}": {
+      "schema": { "$ref": "#/entities/PilotRunRecord" },
+      "description": "Personal sortie history and detailed score breakdown per user."
+    }
+  }
+}

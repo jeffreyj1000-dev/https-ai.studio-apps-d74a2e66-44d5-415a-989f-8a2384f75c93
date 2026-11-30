@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">SKY FIGHTERS EXTREME HD</string>
+    <string name="title_subtitle">SONIC SQUADRON ARCADE</string>
+    <string name="action_insert_coin_sortie">SORTIE MISSION</string>
+    <string name="action_select_aircraft">SELECT AIRCRAFT</string>
+    <string name="action_bomb">BOMB</string>
+    <string name="action_pause">PAUSE</string>
+    <string name="action_resume">RESUME</string>
+    <string name="action_restart">RETRY STAGE</string>
+    <string name="action_return_hangar">HANGAR</string>
+    <string name="warning_boss_approaching">WARNING! HUGE BATTLESHIP APPROACHING</string>
+</resources>

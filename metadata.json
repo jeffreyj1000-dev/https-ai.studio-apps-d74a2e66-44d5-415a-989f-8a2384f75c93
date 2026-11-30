@@ -1,0 +1,6 @@
+{
+  "name": "SKY FIGHTERS EXTREME HD",
+  "description": "Fast-paced vertical arcade shoot-em-up featuring pixel-art fighter jets, power-up weapons, special bombs, and multi-stage boss battles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
