@@ -52,12 +52,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ArcadeStats
+import com.example.data.Localization
 import com.example.game.model.AchievementEvaluator
 import com.example.game.model.AchievementStatus
 import com.example.game.model.TrophyCategory
 import com.example.game.model.TrophySummary
 import com.example.game.model.TrophyTier
 import com.example.ui.components.PlayStationTrophyBadge
+import com.example.ui.components.mouseWheelHorizontalScroll
 import com.example.ui.theme.ArcadeCyan
 import com.example.ui.theme.CockpitBlack
 import com.example.ui.theme.CockpitBorder
@@ -77,6 +79,7 @@ private enum class TrophyFilterMode(val label: String) {
 fun AchievementsScreen(
     stats: ArcadeStats,
     trackedTrophyId: String = stats.trackedTrophyId,
+    languageCode: String = stats.selectedLanguage,
     onPinTrophy: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
@@ -123,7 +126,7 @@ fun AchievementsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .widthIn(max = 680.dp)
+                .widthIn(max = 780.dp)
                 .align(Alignment.Center)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
@@ -147,18 +150,18 @@ fun AchievementsScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("BACK", style = MaterialTheme.typography.labelLarge)
+                    Text(Localization.getString(languageCode, "back"), style = MaterialTheme.typography.labelLarge)
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "TROPHY VAULT",
+                        text = Localization.getString(languageCode, "trophy_vault"),
                         style = MaterialTheme.typography.labelSmall,
                         color = ArcadeCyan,
                         letterSpacing = 2.sp,
                     )
                     Text(
-                        text = "${summary.unlockedCount} / ${summary.totalTrophies} TROPHIES",
+                        text = "${summary.unlockedCount} / ${summary.totalTrophies} ${Localization.getString(languageCode, "trophies_count_suffix")}",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = TrophyTier.GOLD.color,
                     )
@@ -179,8 +182,13 @@ fun AchievementsScreen(
             ) {
                 for (mode in TrophyFilterMode.entries) {
                     val selected = filterMode == mode
+                    val labelKey = when (mode) {
+                        TrophyFilterMode.ALL -> "filter_all_100"
+                        TrophyFilterMode.NEXT -> "filter_next"
+                        TrophyFilterMode.EARNED -> "filter_earned"
+                    }
                     FilterChipSurface(
-                        label = mode.label,
+                        label = Localization.getString(languageCode, labelKey),
                         selected = selected,
                         accent = ArcadeCyan,
                         onClick = { filterMode = mode },
@@ -192,10 +200,12 @@ fun AchievementsScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             // Tier + Category Filter Strip
+            val chipScrollState = rememberScrollState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(chipScrollState)
+                    .mouseWheelHorizontalScroll(chipScrollState),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilterChipSurface(

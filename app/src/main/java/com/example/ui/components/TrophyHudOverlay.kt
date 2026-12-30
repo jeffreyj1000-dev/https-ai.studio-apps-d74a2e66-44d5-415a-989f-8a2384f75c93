@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.data.Localization
 import com.example.game.model.AchievementStatus
 import com.example.game.model.TrophySummary
 import com.example.game.model.TrophyTier
@@ -414,6 +415,7 @@ fun TrophyHudToggleCard(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     testTag: String,
+    languageCode: String = "en",
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -446,16 +448,12 @@ fun TrophyHudToggleCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Text(
-                        text = "IN-GAME TROPHY OBTAIN HUD",
+                        text = Localization.getString(languageCode, "trophy_hud_tracker"),
                         style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                         color = TextPrimary,
                     )
                     Text(
-                        text = if (enabled) {
-                            "Shows live unlock guide & trophy tracker"
-                        } else {
-                            "Hidden during flight"
-                        },
+                        text = Localization.getString(languageCode, "trophy_hud_desc"),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
                         color = if (enabled) ArcadeCyan else TextSecondary,
                     )

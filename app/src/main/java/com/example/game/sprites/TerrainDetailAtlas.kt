@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 /**
  * Supersampled (2x HD) pre-rendered 32-bit arcade terrain stamps inspired by Sonic Wings Special:
@@ -28,6 +29,19 @@ import kotlin.math.sin
  * Baked lazily once into ImageBitmaps for zero per-frame allocations at 120 FPS.
  */
 object TerrainDetailAtlas {
+
+    const val BASE_TILE_WORLD_W = 360f
+    const val BASE_TILE_WORLD_H = 512f
+    private const val BASE_TILE_PX_W = 1440
+    private const val BASE_TILE_PX_H = 2048
+
+    @Volatile
+    var isPreloaded: Boolean = false
+        private set
+
+    val forestBaseTile: ImageBitmap by lazy { bakeForestContinuousBaseTile() }
+    val desertBaseTile: ImageBitmap by lazy { bakeDesertContinuousBaseTile() }
+    val citadelBaseTile: ImageBitmap by lazy { bakeCitadelContinuousBaseTile() }
 
     val forestBroadleaf0: ImageBitmap by lazy { bakeBroadleafTreeVariant(variant = 0) }
     val forestBroadleaf1: ImageBitmap by lazy { bakeBroadleafTreeVariant(variant = 1) }
@@ -46,6 +60,311 @@ object TerrainDetailAtlas {
     val citadelVolcano: ImageBitmap by lazy { bakeCitadelObsidianCrater() }
     val citadelSilo: ImageBitmap by lazy { bakeCitadelArmoredSilo() }
     val citadelPylon: ImageBitmap by lazy { bakeCitadelShieldTower() }
+
+    val lunarCrater: ImageBitmap by lazy { bakeLunarImpactCrater() }
+    val lunarBasin: ImageBitmap by lazy { bakeLunarRegolithBasin() }
+
+    /**
+     * Pre-bakes all 2x HD seamless base terrain tiles and terrain detail stamps asynchronously
+     * before entering combat so zero lazy bitmap baking occurs mid-flight.
+     */
+    fun preloadAll() {
+        forestBaseTile
+        desertBaseTile
+        citadelBaseTile
+        forestBroadleaf0
+        forestBroadleaf1
+        forestPineStand
+        forestOutpost
+        forestLagoon
+        forestClearing
+        desertMesa
+        desertOasis
+        desertRefinery
+        desertDunes
+        desertBunker
+        citadelReactor
+        citadelVolcano
+        citadelSilo
+        citadelPylon
+        lunarCrater
+        lunarBasin
+        isPreloaded = true
+    }
+
+    private inline fun drawPeriodicY(tileH: Float, cy: Float, maxRadius: Float, drawAt: (Float) -> Unit) {
+        drawAt(cy)
+        if (cy < maxRadius) drawAt(cy + tileH)
+        if (cy > tileH - maxRadius) drawAt(cy - tileH)
+    }
+
+    private fun bakeForestContinuousBaseTile(): ImageBitmap {
+        val w = BASE_TILE_PX_W
+        val h = BASE_TILE_PX_H
+        val wf = w.toFloat()
+        val hf = h.toFloat()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val path = Path()
+        val tileRng = Random(1017)
+
+        // 1. Horizontal tonal grass relief (identical top and bottom edges for zero seam)
+        p.shader = LinearGradient(
+            0f, 0f, wf, 0f,
+            intArrayOf(0xFF064E3B.toInt(), 0xFF0F6B3A.toInt(), 0xFF15803D.toInt(), 0xFF0E6838.toInt(), 0xFF064E3B.toInt()),
+            floatArrayOf(0f, 0.25f, 0.54f, 0.80f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, wf, hf, p)
+        p.shader = null
+
+        // 2. Soft sunlit meadow patches & shaded woodland glades wrapped seamlessly across Y
+        for (i in 0 until 26) {
+            val mx = tileRng.nextFloat() * wf
+            val my = tileRng.nextFloat() * hf
+            val rx = 74f + tileRng.nextFloat() * 110f
+            val ry = 54f + tileRng.nextFloat() * 88f
+            val isLight = (i % 3 != 0)
+            p.color = if (isLight) {
+                if (i % 2 == 0) 0x344ADE80 else 0x2684CC16
+            } else {
+                0x36022C22
+            }
+            drawPeriodicY(hf, my, ry + 8f) { wy ->
+                c.drawOval(RectF(mx - rx, wy - ry, mx + rx, wy + ry), p)
+            }
+        }
+
+        // 3. Seamless periodic highland contour shelves (exact integer cycle counts)
+        for (band in 0 until 4) {
+            val baseX = wf * (0.14f + band * 0.24f)
+            val amp = 34f + (band % 2) * 18f
+            val cycles = 2 + (band % 2)
+            path.reset()
+            var sy = -16f
+            var first = true
+            while (sy <= hf + 16f) {
+                val ang = (sy / hf) * (2f * PI.toFloat()) * cycles + band * 1.1f
+                val sx = baseX + sin(ang) * amp + cos(ang * 2f) * 12f
+                if (first) {
+                    path.moveTo(sx, sy)
+                    first = false
+                } else {
+                    path.lineTo(sx, sy)
+                }
+                sy += 16f
+            }
+            p.style = Paint.Style.STROKE
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeWidth = 28f
+            p.color = 0x24022C22
+            c.drawPath(path, p)
+            p.strokeWidth = 8f
+            p.color = 0x2686EFAC
+            c.drawPath(path, p)
+            p.style = Paint.Style.FILL
+        }
+
+        // 4. Micro undergrowth fern rosettes, grass blades & wildflower specks wrapped across tile edges
+        for (i in 0 until 240) {
+            val gx = tileRng.nextFloat() * wf
+            val gy = tileRng.nextFloat() * hf
+            val r = 2.4f + tileRng.nextFloat() * 4.4f
+            p.color = when (i % 5) {
+                0 -> 0x44052E16
+                1 -> 0x4E16A34A
+                2 -> 0x484ADE80
+                3 -> 0x3CBEE64A.toInt()
+                else -> 0x50FDE047
+            }
+            drawPeriodicY(hf, gy, r + 6f) { wy ->
+                if (i % 5 == 4 && i % 15 == 4) {
+                    c.drawCircle(gx, wy, 2.2f, p)
+                } else {
+                    c.drawCircle(gx, wy, r, p)
+                }
+            }
+        }
+
+        return bmp.asImageBitmap()
+    }
+
+    private fun bakeDesertContinuousBaseTile(): ImageBitmap {
+        val w = BASE_TILE_PX_W
+        val h = BASE_TILE_PX_H
+        val wf = w.toFloat()
+        val hf = h.toFloat()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val path = Path()
+        val tileRng = Random(2049)
+
+        // 1. Seamless warm Sahara sandstone gradient across X (top & bottom edges match 100%)
+        p.shader = LinearGradient(
+            0f, 0f, wf, 0f,
+            intArrayOf(0xFF9A3412.toInt(), 0xFFC25E00.toInt(), 0xFFD97706.toInt(), 0xFFEA8A1A.toInt(), 0xFFB45309.toInt()),
+            floatArrayOf(0f, 0.24f, 0.52f, 0.78f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, wf, hf, p)
+        p.shader = null
+
+        // 2. Soft wind-blown sand drifts & sandstone gravel flats wrapped across Y
+        for (i in 0 until 24) {
+            val dx = tileRng.nextFloat() * wf
+            val dy = tileRng.nextFloat() * hf
+            val rx = 86f + tileRng.nextFloat() * 124f
+            val ry = 42f + tileRng.nextFloat() * 68f
+            p.color = when (i % 3) {
+                0 -> 0x28FDE68A
+                1 -> 0x267C2D12
+                else -> 0x22FED7AA
+            }
+            drawPeriodicY(hf, dy, ry + 8f) { wy ->
+                c.drawOval(RectF(dx - rx, wy - ry, dx + rx, wy + ry), p)
+            }
+        }
+
+        // 3. Continuous diagonal-sweeping wind-carved sand dune crests (periodic along Y)
+        val crestCount = 8
+        val crestStep = hf / crestCount
+        for (cIdx in 0 until crestCount) {
+            val baseCy = cIdx * crestStep + crestStep * 0.5f
+            path.reset()
+            var sx = -16f
+            var first = true
+            while (sx <= wf + 16f) {
+                val wave = sin((sx / wf) * 2f * PI.toFloat() * 2f + cIdx * 0.85f) * 24f +
+                    cos((sx / wf) * 2f * PI.toFloat() + cIdx * 1.4f) * 12f
+                val sy = baseCy + wave
+                if (first) {
+                    path.moveTo(sx, sy)
+                    first = false
+                } else {
+                    path.lineTo(sx, sy)
+                }
+                sx += 20f
+            }
+            drawPeriodicY(hf, baseCy, 56f) { wy ->
+                val dyShift = wy - baseCy
+                c.save()
+                c.translate(0f, dyShift)
+                p.style = Paint.Style.STROKE
+                p.strokeCap = Paint.Cap.ROUND
+                p.strokeWidth = 22f
+                p.color = 0x2E7C2D12
+                c.drawPath(path, p)
+                p.strokeWidth = 6f
+                p.color = 0x42FEF08A
+                c.drawPath(path, p)
+                p.style = Paint.Style.FILL
+                c.restore()
+            }
+        }
+
+        // 4. Fine desert pebbles, sandstone grit & wind ripples wrapped cleanly
+        for (i in 0 until 210) {
+            val px = tileRng.nextFloat() * wf
+            val py = tileRng.nextFloat() * hf
+            p.color = when (i % 4) {
+                0 -> 0x467C2D12
+                1 -> 0x44FDE047
+                2 -> 0x389A3412
+                else -> 0x3CFED7AA
+            }
+            drawPeriodicY(hf, py, 10f) { wy ->
+                if (i % 3 == 0) {
+                    c.drawLine(px, wy, px + 18f, wy + 2.5f, p.apply { strokeWidth = 1.6f })
+                } else {
+                    c.drawCircle(px, wy, 2.0f + (i % 3), p)
+                }
+            }
+        }
+
+        return bmp.asImageBitmap()
+    }
+
+    private fun bakeCitadelContinuousBaseTile(): ImageBitmap {
+        val w = BASE_TILE_PX_W
+        val h = BASE_TILE_PX_H
+        val wf = w.toFloat()
+        val hf = h.toFloat()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val tileRng = Random(3091)
+
+        // 1. Basalt / volcanic fortress steel base wash along X (zero top/bottom seam)
+        p.shader = LinearGradient(
+            0f, 0f, wf, 0f,
+            intArrayOf(0xFF140826.toInt(), 0xFF28103C.toInt(), 0xFF4C1535.toInt(), 0xFF2B113E.toInt(), 0xFF140826.toInt()),
+            floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, wf, hf, p)
+        p.shader = null
+
+        // 2. Modular armored citadel deck plates (8 exact rows of 128px = 1024px)
+        val panelH = 128f
+        val panelW = 180f
+        for (row in 0 until 8) {
+            val py = row * panelH
+            for (col in 0 until 4) {
+                val px = col * panelW
+                val inset = 6f
+                p.style = Paint.Style.FILL
+                p.color = if ((row + col) % 2 == 0) 0x2C1E293B else 0x260F172A
+                c.drawRoundRect(RectF(px + inset, py + inset, px + panelW - inset, py + panelH - inset), 10f, 10f, p)
+
+                // Recessed bevel highlight & dark seam
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2.0f
+                p.color = 0x2A64748B
+                c.drawRect(px + inset, py + inset, px + panelW - inset, py + panelH - inset, p)
+
+                // Corner rivets
+                p.style = Paint.Style.FILL
+                p.color = 0x4094A3B8
+                c.drawCircle(px + 15f, py + 15f, 2.5f, p)
+                c.drawCircle(px + panelW - 15f, py + 15f, 2.5f, p)
+                c.drawCircle(px + 15f, py + panelH - 15f, 2.5f, p)
+                c.drawCircle(px + panelW - 15f, py + panelH - 15f, 2.5f, p)
+
+                // Cooling louver grill on alternating tiles
+                if ((row + col * 2) % 3 == 0) {
+                    p.color = 0x52020617
+                    for (slot in 0 until 4) {
+                        val sy = py + 36f + slot * 14f
+                        c.drawRect(px + 34f, sy, px + panelW - 34f, sy + 5f, p)
+                    }
+                }
+            }
+        }
+
+        // 3. Continuous subterranean plasma & magma conduits running seamlessly top-to-bottom
+        val conduitXs = floatArrayOf(wf * 0.16f, wf * 0.84f)
+        for (cx in conduitXs) {
+            p.color = 0xFF0F172A.toInt()
+            c.drawRect(cx - 10f, 0f, cx + 10f, hf, p)
+            p.color = 0x5538BDF8
+            c.drawRect(cx - 2.5f, 0f, cx + 2.5f, hf, p)
+        }
+
+        // 4. Volcanic scorch soot & ember pit decals wrapped seamlessly
+        for (i in 0 until 20) {
+            val sx = tileRng.nextFloat() * wf
+            val sy = tileRng.nextFloat() * hf
+            val r = 24f + tileRng.nextFloat() * 44f
+            p.color = if (i % 3 == 0) 0x24EA580C else 0x30020617
+            drawPeriodicY(hf, sy, r + 6f) { wy ->
+                c.drawCircle(sx, wy, r, p)
+            }
+        }
+
+        return bmp.asImageBitmap()
+    }
 
     /**
      * Builds an organic scalloped botanical leaf cluster silhouette so canopies read like real
@@ -1166,6 +1485,164 @@ object TerrainDetailAtlas {
         c.drawCircle(94f, 84f, 8.5f, p)
         p.color = 0xFFFFFFFF.toInt()
         c.drawCircle(92f, 82f, 3.8f, p)
+
+        return bmp.asImageBitmap()
+    }
+
+    private fun bakeLunarImpactCrater(): ImageBitmap {
+        val w = 224
+        val h = 224
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val path = Path()
+        val cx = 112f
+        val cy = 112f
+
+        // 1. Radial lunar ejecta blanket & regolith dust rays
+        p.shader = RadialGradient(
+            cx, cy, 108f,
+            intArrayOf(0x68CBD5E1, 0x3694A3B8, 0x00475569),
+            floatArrayOf(0.45f, 0.78f, 1.0f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawCircle(cx, cy, 108f, p)
+        p.shader = null
+
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        for (a in 0 until 12) {
+            val ang = a * (2f * PI.toFloat() / 12f) + 0.18f
+            val rIn = 64f
+            val rOut = 92f + (a % 3) * 7f
+            p.strokeWidth = 3.6f - (a % 2) * 1.2f
+            p.color = if (a % 2 == 0) 0x48E2E8F0 else 0x3494A3B8
+            c.drawLine(cx + cos(ang) * rIn, cy + sin(ang) * rIn, cx + cos(ang) * rOut, cy + sin(ang) * rOut, p)
+        }
+        p.style = Paint.Style.FILL
+
+        // 2. SE outer rampart cast shadow
+        p.color = 0x7A020617
+        c.drawCircle(cx + 8f, cy + 9f, 76f, p)
+
+        // 3. Elevated sunlit NW / shaded SE terraced crater rim
+        p.shader = LinearGradient(
+            cx - 72f, cy - 72f, cx + 72f, cy + 72f,
+            intArrayOf(0xFFE2E8F0.toInt(), 0xFF94A3B8.toInt(), 0xFF475569.toInt(), 0xFF1E293B.toInt()),
+            floatArrayOf(0f, 0.35f, 0.72f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawCircle(cx, cy, 74f, p)
+        p.shader = null
+
+        // 4. Inner crater bowl with deep NW umbra wall & sunlit SE inner slope
+        p.shader = LinearGradient(
+            cx - 56f, cy - 56f, cx + 56f, cy + 56f,
+            intArrayOf(0xFF090D16.toInt(), 0xFF1E293B.toInt(), 0xFF475569.toInt(), 0xFF94A3B8.toInt()),
+            floatArrayOf(0f, 0.42f, 0.76f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawCircle(cx, cy, 58f, p)
+        p.shader = null
+
+        // 5. Terraced concentric rock shelf inside crater wall
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2.6f
+        p.color = 0x55CBD5E1
+        c.drawArc(RectF(cx - 50f, cy - 50f, cx + 50f, cy + 50f), 15f, 110f, false, p)
+        p.color = 0x88020617.toInt()
+        c.drawArc(RectF(cx - 52f, cy - 52f, cx + 52f, cy + 52f), 190f, 125f, false, p)
+        p.style = Paint.Style.FILL
+
+        // 6. Central rebound peak with NW highlight & SE shadow
+        drawFacetedBoulder(
+            c, p, path,
+            cx = cx, cy = cy, rx = 14f, ry = 12f,
+            darkCol = 0xFF1E293B.toInt(), midCol = 0xFF64748B.toInt(),
+            lightCol = 0xFFF1F5F9.toInt(), shadowCol = 0x88020617.toInt(),
+        )
+
+        // 7. Secondary micro-craters on the rim & flank
+        for ((mx, my, mr) in listOf(Triple(66f, 64f, 9f), Triple(162f, 148f, 11f), Triple(148f, 58f, 7f))) {
+            p.color = 0xFF64748B.toInt()
+            c.drawCircle(mx, my, mr, p)
+            p.color = 0xFF0F172A.toInt()
+            c.drawCircle(mx + 1.2f, my + 1.2f, mr * 0.68f, p)
+        }
+
+        return bmp.asImageBitmap()
+    }
+
+    private fun bakeLunarRegolithBasin(): ImageBitmap {
+        val w = 248
+        val h = 192
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val path = Path()
+
+        // 1. Soft basalt mare floor & subtle cast rim shadow
+        p.color = 0x62020617
+        c.drawOval(RectF(18f, 24f, 238f, 178f), p)
+
+        p.shader = LinearGradient(
+            14f, 14f, 232f, 174f,
+            intArrayOf(0xFF475569.toInt(), 0xFF334155.toInt(), 0xFF1E293B.toInt()),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawRoundRect(RectF(14f, 16f, 230f, 170f), 36f, 36f, p)
+        p.shader = null
+
+        // 2. Dark sunken regolith mare pool
+        p.shader = LinearGradient(
+            26f, 28f, 218f, 158f,
+            intArrayOf(0xFF0B1120.toInt(), 0xFF1E293B.toInt(), 0xFF334155.toInt()),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        c.drawRoundRect(RectF(26f, 28f, 218f, 158f), 28f, 28f, p)
+        p.shader = null
+
+        // 3. Nested basalt impact depressions
+        for ((ox, oy, rx, ry) in listOf(
+            listOf(76f, 66f, 32f, 24f),
+            listOf(166f, 118f, 40f, 28f),
+            listOf(154f, 58f, 20f, 16f),
+        )) {
+            p.color = 0xFF64748B.toInt()
+            c.drawOval(RectF(ox - rx, oy - ry, ox + rx, oy + ry), p)
+            p.color = 0xFF090D16.toInt()
+            c.drawOval(RectF(ox - rx * 0.80f + 1.5f, oy - ry * 0.80f + 1.5f, ox + rx * 0.82f, oy + ry * 0.82f), p)
+            p.color = 0xFF334155.toInt()
+            c.drawOval(RectF(ox - rx * 0.45f + 3f, oy - ry * 0.45f + 3f, ox + rx * 0.55f, oy + ry * 0.55f), p)
+        }
+
+        // 4. Tectonic lunar rille fault canyon + bright sunlit rim glint
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        path.moveTo(38f, 134f)
+        path.cubicTo(84f, 102f, 136f, 148f, 210f, 48f)
+        p.strokeWidth = 4.2f
+        p.color = 0xFF020617.toInt()
+        c.drawPath(path, p)
+        p.strokeWidth = 1.6f
+        p.color = 0x66CBD5E1
+        c.drawPath(path, p)
+
+        // 5. NW crisp illuminated basin rim
+        p.strokeWidth = 2.4f
+        p.color = 0x99CBD5E1.toInt()
+        c.drawArc(RectF(15f, 17f, 229f, 169f), 175f, 105f, false, p)
+        p.style = Paint.Style.FILL
+
+        // 6. Angular lunar meteorite rocks
+        drawFacetedBoulder(
+            c, p, path,
+            cx = 104f, cy = 106f, rx = 13f, ry = 10f,
+            darkCol = 0xFF0F172A.toInt(), midCol = 0xFF475569.toInt(),
+            lightCol = 0xFFE2E8F0.toInt(), shadowCol = 0x7A020617.toInt(),
+        )
 
         return bmp.asImageBitmap()
     }

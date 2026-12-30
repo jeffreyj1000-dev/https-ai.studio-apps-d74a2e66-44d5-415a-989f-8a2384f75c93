@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ArcadeStats
+import com.example.data.Localization
 import com.example.data.SavedMissionCheckpoint
 import com.example.game.model.CampaignPack
 import com.example.game.model.JetType
@@ -83,6 +85,7 @@ fun DataManagementScreen(
     pilotDisplayName: String,
     currentUserId: String,
     actionMessage: String?,
+    languageCode: String = stats.selectedLanguage,
     onDismissActionMessage: () -> Unit,
     onSaveAllData: () -> Unit,
     onResumeMission: () -> Unit,
@@ -96,12 +99,12 @@ fun DataManagementScreen(
 
     var activeDialog by remember { mutableStateOf(ConfirmDialogType.NONE) }
 
-    val formattedLastSave = remember(stats.lastSavedTimestamp) {
+    val formattedLastSave = remember(stats.lastSavedTimestamp, languageCode) {
         if (stats.lastSavedTimestamp > 0L) {
             val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
             sdf.format(Date(stats.lastSavedTimestamp))
         } else {
-            "NO PREVIOUS SAVE"
+            Localization.getString(languageCode, "no_previous_save")
         }
     }
 
@@ -114,6 +117,8 @@ fun DataManagementScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .widthIn(max = 760.dp)
+                .align(Alignment.Center)
                 .padding(16.dp),
         ) {
             // Header
@@ -135,19 +140,19 @@ fun DataManagementScreen(
                         tint = ArcadeCyan,
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("BACK", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(Localization.getString(languageCode, "back"), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "FLIGHT RECORDER",
+                        text = Localization.getString(languageCode, "flight_recorder"),
                         color = ArcadeCyan,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp,
                     )
                     Text(
-                        text = "SAVE & DATA PURGE SYSTEM",
+                        text = Localization.getString(languageCode, "save_purge_system"),
                         color = TextSecondary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,

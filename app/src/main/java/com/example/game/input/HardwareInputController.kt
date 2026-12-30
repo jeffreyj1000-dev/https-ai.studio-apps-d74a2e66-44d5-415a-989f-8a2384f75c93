@@ -4,16 +4,38 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.example.game.engine.GameEngine
+import com.example.game.model.GameMode
+import com.example.game.model.GameRoute
 import com.example.game.model.PlayPhase
 import kotlin.math.abs
 import kotlin.math.hypot
 
+data class MenuKeyCallbacks(
+    val onEnterTitle: () -> Unit = {},
+    val onBack: () -> Unit = {},
+    val onStartSortie: () -> Unit = {},
+    val onStartEndless: () -> Unit = {},
+    val onOpenHangar: () -> Unit = {},
+    val onOpenLeaderboard: () -> Unit = {},
+    val onOpenAchievements: () -> Unit = {},
+    val onToggleMute: () -> Unit = {},
+    val onCycleMusic: () -> Unit = {},
+    val onRemixMusic: () -> Unit = {},
+    val onToggleTargetFps: () -> Unit = {},
+    val onToggleHoverSteer: () -> Unit = {},
+    val onSelectCampaignIndex: (Int) -> Unit = {},
+    val onStepStage: (Int) -> Unit = {},
+    val onStepJet: (Int) -> Unit = {},
+    val onSelectMode: (GameMode) -> Unit = {},
+    val onSelectLeaderboardTab: (Int) -> Unit = {},
+)
+
 /**
- * Unified hardware input handler for PC Android runners (keyboard + mouse) and
- * physical USB/Bluetooth joysticks & gamepads.
+ * Unified hardware input handler for Windows / PC Android runners (keyboard + mouse)
+ * and physical USB/Bluetooth joysticks & gamepads.
  *
- * Designed for zero per-event heap allocations and clean conflict-free priority
- * alongside on-screen touch controls.
+ * Designed for zero per-event heap allocations during active combat and seamless
+ * desktop keyboard navigation across menus, hangar, and overlays.
  */
 class HardwareInputController(
     private val engine: GameEngine,
@@ -22,6 +44,14 @@ class HardwareInputController(
     private var rightHeld = false
     private var upHeld = false
     private var downHeld = false
+    private var numpadLeftHeld = false
+    private var numpadRightHeld = false
+    private var numpadUpHeld = false
+    private var numpadDownHeld = false
+    private var numpadUpLeftHeld = false
+    private var numpadUpRightHeld = false
+    private var numpadDownLeftHeld = false
+    private var numpadDownRightHeld = false
     private var keyFireHeld = false
     private var gamepadFireHeld = false
     private var triggerFireHeld = false
@@ -34,6 +64,14 @@ class HardwareInputController(
         rightHeld = false
         upHeld = false
         downHeld = false
+        numpadLeftHeld = false
+        numpadRightHeld = false
+        numpadUpHeld = false
+        numpadDownHeld = false
+        numpadUpLeftHeld = false
+        numpadUpRightHeld = false
+        numpadDownLeftHeld = false
+        numpadDownRightHeld = false
         keyFireHeld = false
         gamepadFireHeld = false
         triggerFireHeld = false
@@ -48,6 +86,9 @@ class HardwareInputController(
         isPlayingRoute: Boolean,
         onToggleMute: () -> Unit = {},
         onCycleMusic: () -> Unit = {},
+        onRemixMusic: () -> Unit = {},
+        onToggleTargetFps: () -> Unit = {},
+        onToggleHoverSteer: () -> Unit = {},
     ): Boolean {
         if (!isPlayingRoute) return false
         return processKey(
@@ -56,7 +97,189 @@ class HardwareInputController(
             repeatCount = event.repeatCount,
             onToggleMute = onToggleMute,
             onCycleMusic = onCycleMusic,
+            onRemixMusic = onRemixMusic,
+            onToggleTargetFps = onToggleTargetFps,
+            onToggleHoverSteer = onToggleHoverSteer,
         )
+    }
+
+    fun handleRouteKeyEvent(
+        event: KeyEvent,
+        route: GameRoute,
+        callbacks: MenuKeyCallbacks,
+    ): Boolean {
+        if (route == GameRoute.PLAYING) {
+            return handleKeyEvent(
+                event = event,
+                isPlayingRoute = true,
+                onToggleMute = callbacks.onToggleMute,
+                onCycleMusic = callbacks.onCycleMusic,
+                onRemixMusic = callbacks.onRemixMusic,
+                onToggleTargetFps = callbacks.onToggleTargetFps,
+                onToggleHoverSteer = callbacks.onToggleHoverSteer,
+            )
+        }
+        return processMenuKey(
+            keyCode = event.keyCode,
+            action = event.action,
+            repeatCount = event.repeatCount,
+            route = route,
+            callbacks = callbacks,
+        )
+    }
+
+    /**
+     * Testable menu/navigation key handler for Windows & desktop keyboard shortcuts.
+     */
+    fun processMenuKey(
+        keyCode: Int,
+        action: Int,
+        repeatCount: Int = 0,
+        route: GameRoute,
+        callbacks: MenuKeyCallbacks,
+    ): Boolean {
+        if (action != KeyEvent.ACTION_DOWN) return false
+
+        // Global audio mute shortcut works anywhere
+        if (keyCode == KeyEvent.KEYCODE_M) {
+            if (repeatCount == 0) callbacks.onToggleMute()
+            return true
+        }
+
+        when (route) {
+            GameRoute.SPLASH -> {
+                if (keyCode == KeyEvent.KEYCODE_ENTER ||
+                    keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                    keyCode == KeyEvent.KEYCODE_SPACE ||
+                    keyCode == KeyEvent.KEYCODE_BUTTON_A
+                ) {
+                    if (repeatCount == 0) callbacks.onEnterTitle()
+                    return true
+                }
+            }
+            GameRoute.TITLE -> {
+                if (repeatCount != 0) return false
+                return when (keyCode) {
+                    KeyEvent.KEYCODE_F5, KeyEvent.KEYCODE_G -> {
+                        callbacks.onStartSortie()
+                        true
+                    }
+                    KeyEvent.KEYCODE_E -> {
+                        callbacks.onStartEndless()
+                        true
+                    }
+                    KeyEvent.KEYCODE_H, KeyEvent.KEYCODE_F2 -> {
+                        callbacks.onOpenHangar()
+                        true
+                    }
+                    KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_F3 -> {
+                        callbacks.onOpenLeaderboard()
+                        true
+                    }
+                    KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_F4 -> {
+                        callbacks.onOpenAchievements()
+                        true
+                    }
+                    KeyEvent.KEYCODE_B -> {
+                        callbacks.onCycleMusic()
+                        true
+                    }
+                    KeyEvent.KEYCODE_F -> {
+                        callbacks.onToggleTargetFps()
+                        true
+                    }
+                    KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> {
+                        callbacks.onSelectCampaignIndex(1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> {
+                        callbacks.onSelectCampaignIndex(2)
+                        true
+                    }
+                    KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> {
+                        callbacks.onSelectCampaignIndex(3)
+                        true
+                    }
+                    KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.KEYCODE_PAGE_UP -> {
+                        callbacks.onStepStage(-1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.KEYCODE_PAGE_DOWN -> {
+                        callbacks.onStepStage(1)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            GameRoute.HANGAR -> {
+                if (repeatCount != 0) return false
+                return when (keyCode) {
+                    KeyEvent.KEYCODE_ESCAPE -> {
+                        callbacks.onBack()
+                        true
+                    }
+                    KeyEvent.KEYCODE_F5 -> {
+                        callbacks.onStartSortie()
+                        true
+                    }
+                    KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.KEYCODE_Q -> {
+                        callbacks.onStepJet(-1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_RIGHT_BRACKET, KeyEvent.KEYCODE_E -> {
+                        callbacks.onStepJet(1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> {
+                        callbacks.onSelectMode(GameMode.ARCADE)
+                        true
+                    }
+                    KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> {
+                        callbacks.onSelectMode(GameMode.ENDLESS)
+                        true
+                    }
+                    KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> {
+                        callbacks.onSelectMode(GameMode.TRAINING)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            GameRoute.LEADERBOARD -> {
+                if (repeatCount != 0) return false
+                return when (keyCode) {
+                    KeyEvent.KEYCODE_ESCAPE -> {
+                        callbacks.onBack()
+                        true
+                    }
+                    KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> {
+                        callbacks.onSelectLeaderboardTab(0)
+                        true
+                    }
+                    KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> {
+                        callbacks.onSelectLeaderboardTab(1)
+                        true
+                    }
+                    KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> {
+                        callbacks.onSelectLeaderboardTab(2)
+                        true
+                    }
+                    KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> {
+                        callbacks.onSelectLeaderboardTab(3)
+                        true
+                    }
+                    else -> false
+                }
+            }
+            GameRoute.ACHIEVEMENTS, GameRoute.DATA_MANAGEMENT -> {
+                if (keyCode == KeyEvent.KEYCODE_ESCAPE && repeatCount == 0) {
+                    callbacks.onBack()
+                    return true
+                }
+            }
+            GameRoute.PLAYING -> return false
+        }
+        return false
     }
 
     /**
@@ -68,6 +291,9 @@ class HardwareInputController(
         repeatCount: Int = 0,
         onToggleMute: () -> Unit = {},
         onCycleMusic: () -> Unit = {},
+        onRemixMusic: () -> Unit = {},
+        onToggleTargetFps: () -> Unit = {},
+        onToggleHoverSteer: () -> Unit = {},
     ): Boolean {
         val isDown = action == KeyEvent.ACTION_DOWN
         val isUp = action == KeyEvent.ACTION_UP
@@ -79,6 +305,7 @@ class HardwareInputController(
         // Pause / Resume works in both active flight and paused overlay
         if (keyCode == KeyEvent.KEYCODE_P ||
             keyCode == KeyEvent.KEYCODE_ESCAPE ||
+            keyCode == KeyEvent.KEYCODE_BREAK ||
             keyCode == KeyEvent.KEYCODE_BUTTON_START
         ) {
             if (isDown && repeatCount == 0) {
@@ -94,9 +321,17 @@ class HardwareInputController(
             return simActive || currentPhase == PlayPhase.PAUSED
         }
 
-        // Quick audio/music shortcuts work during gameplay and pause
-        if (keyCode == KeyEvent.KEYCODE_M && (simActive || currentPhase == PlayPhase.PAUSED)) {
+        // Quick desktop audio/FPS/hover shortcuts work during gameplay and non-active overlays
+        if (keyCode == KeyEvent.KEYCODE_M) {
             if (isDown && repeatCount == 0) onToggleMute()
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_H && (simActive || currentPhase == PlayPhase.PAUSED)) {
+            if (isDown && repeatCount == 0) onToggleHoverSteer()
+            return true
+        }
+        if (keyCode == KeyEvent.KEYCODE_F && (simActive || currentPhase == PlayPhase.PAUSED)) {
+            if (isDown && repeatCount == 0) onToggleTargetFps()
             return true
         }
         if (keyCode == KeyEvent.KEYCODE_TAB && simActive) {
@@ -104,11 +339,30 @@ class HardwareInputController(
             return true
         }
 
-        // When paused or on Victory/Game Over/Stage Clear screens, let D-pad/Enter navigate Compose UI normally.
+        // Quick overlay shortcuts when paused / stage clear / game over / victory
         if (!simActive) {
             if (isUp) {
                 clearDirectionalAndFireState(keyCode)
+                return false
             }
+            if (isDown && repeatCount == 0) {
+                if (keyCode == KeyEvent.KEYCODE_R &&
+                    (currentPhase == PlayPhase.PAUSED ||
+                        currentPhase == PlayPhase.GAME_OVER ||
+                        currentPhase == PlayPhase.VICTORY ||
+                        currentPhase == PlayPhase.STAGE_CLEAR)
+                ) {
+                    reset()
+                    engine.retryCurrentStage()
+                    return true
+                }
+                if (keyCode == KeyEvent.KEYCODE_N && currentPhase == PlayPhase.STAGE_CLEAR) {
+                    reset()
+                    engine.advanceToNextStage()
+                    return true
+                }
+            }
+            // Let D-pad/Tab/Enter navigate Compose pause & debrief buttons normally.
             return false
         }
 
@@ -133,6 +387,47 @@ class HardwareInputController(
                 syncKeyboardMovement()
                 return true
             }
+            // Numpad 8-way flight support for full-size Windows keyboards
+            KeyEvent.KEYCODE_NUMPAD_4 -> {
+                numpadLeftHeld = isDown
+                syncKeyboardMovement()
+                return true
+            }
+            KeyEvent.KEYCODE_NUMPAD_6 -> {
+                numpadRightHeld = isDown
+                syncKeyboardMovement()
+                return true
+            }
+            KeyEvent.KEYCODE_NUMPAD_8 -> {
+                numpadUpHeld = isDown
+                syncKeyboardMovement()
+                return true
+            }
+            KeyEvent.KEYCODE_NUMPAD_2 -> {
+                numpadDownHeld = isDown
+                syncKeyboardMovement()
+                return true
+            }
+            KeyEvent.KEYCODE_NUMPAD_7 -> {
+                numpadUpLeftHeld = isDown
+                syncKeyboardMovement()
+                return true
+            }
+            KeyEvent.KEYCODE_NUMPAD_9 -> {
+                numpadUpRightHeld = isDown
+                syncKeyboardMovement()
+                return true
+            }
+            KeyEvent.KEYCODE_NUMPAD_1 -> {
+                numpadDownLeftHeld = isDown
+                syncKeyboardMovement()
+                return true
+            }
+            KeyEvent.KEYCODE_NUMPAD_3 -> {
+                numpadDownRightHeld = isDown
+                syncKeyboardMovement()
+                return true
+            }
             KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> {
                 keyShiftHeld = isDown
                 syncPrecisionState()
@@ -143,7 +438,12 @@ class HardwareInputController(
                 syncPrecisionState()
                 return true
             }
-            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_J -> {
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_Z,
+            KeyEvent.KEYCODE_J,
+            KeyEvent.KEYCODE_CTRL_LEFT,
+            KeyEvent.KEYCODE_CTRL_RIGHT,
+            -> {
                 keyFireHeld = isDown
                 syncFireState()
                 return true
@@ -158,6 +458,7 @@ class HardwareInputController(
             KeyEvent.KEYCODE_B,
             KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_0,
             KeyEvent.KEYCODE_BUTTON_B,
             KeyEvent.KEYCODE_BUTTON_X,
             KeyEvent.KEYCODE_BUTTON_2,
@@ -177,6 +478,12 @@ class HardwareInputController(
             -> {
                 if (isDown && repeatCount == 0) {
                     engine.triggerSpecialMove()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_N -> {
+                if (isDown && repeatCount == 0) {
+                    onRemixMusic()
                 }
                 return true
             }
@@ -249,9 +556,22 @@ class HardwareInputController(
             KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_DPAD_RIGHT -> rightHeld = false
             KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_DPAD_UP -> upHeld = false
             KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_DPAD_DOWN -> downHeld = false
+            KeyEvent.KEYCODE_NUMPAD_4 -> numpadLeftHeld = false
+            KeyEvent.KEYCODE_NUMPAD_6 -> numpadRightHeld = false
+            KeyEvent.KEYCODE_NUMPAD_8 -> numpadUpHeld = false
+            KeyEvent.KEYCODE_NUMPAD_2 -> numpadDownHeld = false
+            KeyEvent.KEYCODE_NUMPAD_7 -> numpadUpLeftHeld = false
+            KeyEvent.KEYCODE_NUMPAD_9 -> numpadUpRightHeld = false
+            KeyEvent.KEYCODE_NUMPAD_1 -> numpadDownLeftHeld = false
+            KeyEvent.KEYCODE_NUMPAD_3 -> numpadDownRightHeld = false
             KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> keyShiftHeld = false
             KeyEvent.KEYCODE_BUTTON_L1 -> gamepadFocusHeld = false
-            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_J -> keyFireHeld = false
+            KeyEvent.KEYCODE_SPACE,
+            KeyEvent.KEYCODE_Z,
+            KeyEvent.KEYCODE_J,
+            KeyEvent.KEYCODE_CTRL_LEFT,
+            KeyEvent.KEYCODE_CTRL_RIGHT,
+            -> keyFireHeld = false
             KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_1 -> gamepadFireHeld = false
         }
         syncKeyboardMovement()
@@ -260,8 +580,12 @@ class HardwareInputController(
     }
 
     private fun syncKeyboardMovement() {
-        val kx = (if (rightHeld) 1f else 0f) - (if (leftHeld) 1f else 0f)
-        val ky = (if (downHeld) 1f else 0f) - (if (upHeld) 1f else 0f)
+        val left = leftHeld || numpadLeftHeld || numpadUpLeftHeld || numpadDownLeftHeld
+        val right = rightHeld || numpadRightHeld || numpadUpRightHeld || numpadDownRightHeld
+        val up = upHeld || numpadUpHeld || numpadUpLeftHeld || numpadUpRightHeld
+        val down = downHeld || numpadDownHeld || numpadDownLeftHeld || numpadDownRightHeld
+        val kx = (if (right) 1f else 0f) - (if (left) 1f else 0f)
+        val ky = (if (down) 1f else 0f) - (if (up) 1f else 0f)
         engine.setKeyboardMoveInput(kx, ky)
     }
 

@@ -21,11 +21,16 @@ import com.example.game.model.AchievementId
 import com.example.game.model.CampaignPack
 import com.example.game.model.GameMode
 import com.example.game.model.GameRoute
+import com.example.game.model.GraphicsQuality
 import com.example.game.model.HudSnapshot
 import com.example.game.model.JetType
+import com.example.game.model.TrainingDrill
 import com.example.game.model.TrophySummary
+import com.example.game.sprites.SpriteAtlas
+import com.example.game.sprites.TerrainDetailAtlas
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +46,7 @@ class SkyStrikerViewModel(
     private val leaderboardRepository: LeaderboardRepository,
     val currentUserId: String,
     val pilotDisplayName: String,
+    private val isPcEnvironment: Boolean = false,
 ) : ViewModel() {
 
     val soundEngine = ArcadeSoundEngine()
@@ -61,21 +67,52 @@ class SkyStrikerViewModel(
     private val _selectedMode = MutableStateFlow(GameMode.ARCADE)
     val selectedMode: StateFlow<GameMode> = _selectedMode.asStateFlow()
 
+    private val _selectedTrainingDrill = MutableStateFlow(TrainingDrill.WAVE_PACING)
+    val selectedTrainingDrill: StateFlow<TrainingDrill> = _selectedTrainingDrill.asStateFlow()
+
+    private val _selectedLeaderboardTab = MutableStateFlow(0)
+    val selectedLeaderboardTab: StateFlow<Int> = _selectedLeaderboardTab.asStateFlow()
+
     private val _lastScoreSyncMessage = MutableStateFlow<String?>(null)
     val lastScoreSyncMessage: StateFlow<String?> = _lastScoreSyncMessage.asStateFlow()
+
+    private val _isGameplayActive = MutableStateFlow(false)
+    val isGameplayActive: StateFlow<Boolean> = _isGameplayActive.asStateFlow()
 
     private val _latestAchievementToast = MutableStateFlow<AchievementId?>(null)
     val latestAchievementToast: StateFlow<AchievementId?> = _latestAchievementToast.asStateFlow()
 
     private val pendingToastQueue = ArrayDeque<AchievementId>()
 
+    private fun canShowTrophyNotificationNow(): Boolean =
+        _route.value != GameRoute.PLAYING || !_isGameplayActive.value
+
+    fun setGameplayActive(active: Boolean) {
+        _isGameplayActive.value = active
+        if (active) {
+            _latestAchievementToast.value = null
+        } else {
+            flushPendingTrophyToastIfAllowed()
+        }
+    }
+
+    private fun flushPendingTrophyToastIfAllowed() {
+        if (!canShowTrophyNotificationNow()) return
+        if (_latestAchievementToast.value == null) {
+            val next = pendingToastQueue.removeFirstOrNull()
+            if (next != null) {
+                _latestAchievementToast.value = next
+                soundEngine.playWarning()
+                viewModelScope.launch {
+                    preferences.markTrophiesNotified(listOf(next.id))
+                }
+            }
+        }
+    }
+
     fun dismissAchievementToast() {
         _latestAchievementToast.value = null
-        val next = pendingToastQueue.removeFirstOrNull()
-        if (next != null) {
-            _latestAchievementToast.value = next
-            soundEngine.playWarning()
-        }
+        flushPendingTrophyToastIfAllowed()
     }
 
     private val _dataActionMessage = MutableStateFlow<String?>(null)
@@ -145,6 +182,16 @@ class SkyStrikerViewModel(
                 )
             }
         },
+        onSpecialTelemetryDelta = { rareDelta, secretDelta, turretsDelta, maxPowerDelta ->
+            viewModelScope.launch {
+                preferences.recordSpecialCombatStats(
+                    rareDefeated = rareDelta,
+                    secretDefeated = secretDelta,
+                    turretsDestroyed = turretsDelta,
+                    maxPowerReached = maxPowerDelta,
+                )
+            }
+        },
     )
 
     val hardwareInput = HardwareInputController(engine)
@@ -156,20 +203,48 @@ class SkyStrikerViewModel(
 
     init {
         musicEngine.start()
+        viewModelScope.launch(Dispatchers.Default) {
+            TerrainDetailAtlas.preloadAll()
+            SpriteAtlas.preloadAll()
+        }
         viewModelScope.launch {
             stats.collect { s ->
                 soundEngine.isMuted = s.isMuted
                 musicEngine.isMuted = s.isMuted
+                val sfxSettings = s.toSoundSettings()
+                soundEngine.soundSettings = sfxSettings
+                musicEngine.soundSettings = sfxSettings
                 musicEngine.style = MusicStyle.fromId(s.musicStyleId)
                 engine.setTouchControlsEnabled(s.useTouchControls)
+                engine.setAutoFireEnabled(s.autoFireEnabled)
+                engine.setMovementSensitivity(s.movementSensitivity)
+                engine.setGraphicsSettings(s.toGraphicsSettings())
+
+                if (isPcEnvironment && !s.pcDefaultsApplied) {
+                    preferences.applyPcDefaultsOnce()
+                }
+
+                val activeCamp = CampaignPack.fromId(s.selectedCampaignId)
+                val maxUnlocked = s.maxUnlockedStageForCampaign(activeCamp)
+                if (_selectedStage.value > maxUnlocked) {
+                    _selectedStage.value = maxUnlocked
+                }
 
                 val statuses = AchievementEvaluator.evaluateAll(s)
                 val summary = AchievementEvaluator.summarize(statuses)
+                alreadyUnlockedIds.addAll(s.notifiedTrophyIds)
                 if (!hasSeededInitialTrophies) {
                     hasSeededInitialTrophies = true
-                    statuses.filter { it.isUnlocked }.forEach { alreadyUnlockedIds.add(it.achievement.id) }
+                    val preexistingIds = statuses.filter { it.isUnlocked }.map { it.achievement.id }
+                    if (preexistingIds.isNotEmpty()) {
+                        alreadyUnlockedIds.addAll(preexistingIds)
+                        val missingPersisted = preexistingIds.filterNot { it in s.notifiedTrophyIds }
+                        if (missingPersisted.isNotEmpty()) {
+                            preferences.markTrophiesNotified(missingPersisted)
+                        }
+                    }
                 } else {
-                    enqueueUnlockedTrophies(statuses)
+                    enqueueUnlockedTrophies(statuses, s.notifiedTrophyIds)
                 }
 
                 if (summary.unlockedCount > 0 &&
@@ -183,27 +258,29 @@ class SkyStrikerViewModel(
         }
     }
 
-    private fun enqueueUnlockedTrophies(statuses: List<com.example.game.model.AchievementStatus>) {
+    private fun enqueueUnlockedTrophies(
+        statuses: List<com.example.game.model.AchievementStatus>,
+        persistedNotifiedIds: Set<String> = stats.value.notifiedTrophyIds,
+    ) {
         var added = false
         for (status in statuses) {
-            if (status.isUnlocked && alreadyUnlockedIds.add(status.achievement.id)) {
+            val id = status.achievement.id
+            if (status.isUnlocked && !persistedNotifiedIds.contains(id) && alreadyUnlockedIds.add(id)) {
                 pendingToastQueue.addLast(status.achievement)
                 added = true
             }
         }
-        if (added && _latestAchievementToast.value == null) {
-            val next = pendingToastQueue.removeFirstOrNull()
-            if (next != null) {
-                _latestAchievementToast.value = next
-                soundEngine.playWarning()
-            }
+        if (added) {
+            flushPendingTrophyToastIfAllowed()
         }
     }
 
     fun checkLiveTrophyUnlocks(liveHud: HudSnapshot) {
-        if (!hasSeededInitialTrophies) return
-        val statuses = AchievementEvaluator.evaluateAll(stats.value, liveHud)
-        enqueueUnlockedTrophies(statuses)
+        // Trophy notifications are disabled during active gameplay.
+        if (!hasSeededInitialTrophies || !canShowTrophyNotificationNow()) return
+        val currentStats = stats.value
+        val statuses = AchievementEvaluator.evaluateAll(currentStats, liveHud)
+        enqueueUnlockedTrophies(statuses, currentStats.notifiedTrophyIds)
     }
 
     private fun syncTrophyLeaderboard(summary: TrophySummary, favoriteJetId: String) {
@@ -239,6 +316,10 @@ class SkyStrikerViewModel(
     }
 
     private fun submitRunToLeaderboard(snapshot: HudSnapshot) {
+        if (snapshot.mode == GameMode.TRAINING) {
+            _lastScoreSyncMessage.value = "TRAINING RUN — LEADERBOARD SYNC DISABLED"
+            return
+        }
         _lastScoreSyncMessage.value = "SYNCING SCORE..."
         viewModelScope.launch {
             val result = leaderboardRepository.submitSortieScore(
@@ -257,30 +338,36 @@ class SkyStrikerViewModel(
     fun openHangar() {
         musicEngine.isBossActive = false
         _route.value = GameRoute.HANGAR
+        setGameplayActive(false)
     }
 
     fun openLeaderboard() {
         musicEngine.isBossActive = false
         _route.value = GameRoute.LEADERBOARD
+        setGameplayActive(false)
     }
 
     fun openAchievements() {
         musicEngine.isBossActive = false
         _route.value = GameRoute.ACHIEVEMENTS
+        setGameplayActive(false)
     }
 
     fun openDataManagement() {
         musicEngine.isBossActive = false
         _route.value = GameRoute.DATA_MANAGEMENT
+        setGameplayActive(false)
     }
 
     fun enterTitle() {
         _route.value = GameRoute.TITLE
+        setGameplayActive(false)
     }
 
     fun backToTitle() {
         musicEngine.isBossActive = false
         _route.value = GameRoute.TITLE
+        setGameplayActive(false)
     }
 
     fun saveCurrentMission() {
@@ -334,6 +421,7 @@ class SkyStrikerViewModel(
             mode = mode,
             campaign = campaign,
         )
+        setGameplayActive(true)
         _route.value = GameRoute.PLAYING
     }
 
@@ -353,7 +441,6 @@ class SkyStrikerViewModel(
 
     fun resetLocalProgressData() {
         viewModelScope.launch {
-            alreadyUnlockedIds.clear()
             pendingToastQueue.clear()
             _latestAchievementToast.value = null
             lastSyncedTrophyCount = -1
@@ -378,7 +465,6 @@ class SkyStrikerViewModel(
     fun factoryResetAllData() {
         _dataActionMessage.value = "PERFORMING FACTORY RESET..."
         viewModelScope.launch {
-            alreadyUnlockedIds.clear()
             pendingToastQueue.clear()
             _latestAchievementToast.value = null
             lastSyncedTrophyCount = -1
@@ -400,19 +486,56 @@ class SkyStrikerViewModel(
     }
 
     fun selectStage(stageNumber: Int) {
-        if (stageNumber in 1..CampaignPack.STAGES_PER_CAMPAIGN) {
+        val currentStats = stats.value
+        val camp = CampaignPack.fromId(currentStats.selectedCampaignId)
+        val maxUnlocked = currentStats.maxUnlockedStageForCampaign(camp)
+        if (stageNumber in 1..maxUnlocked) {
             _selectedStage.value = stageNumber
         }
     }
 
+    fun stepStage(delta: Int) {
+        val currentStats = stats.value
+        val camp = CampaignPack.fromId(currentStats.selectedCampaignId)
+        val maxUnlocked = currentStats.maxUnlockedStageForCampaign(camp)
+        val clampedCur = _selectedStage.value.coerceIn(1, maxUnlocked)
+        val next = ((clampedCur - 1 + delta).mod(maxUnlocked)) + 1
+        _selectedStage.value = next
+    }
+
     fun selectCampaign(campaign: CampaignPack) {
+        _selectedStage.value = stats.value.maxUnlockedStageForCampaign(campaign)
         viewModelScope.launch {
             preferences.setSelectedCampaign(campaign.id)
         }
     }
 
+    fun selectCampaignByNumber(number: Int) {
+        val pack = CampaignPack.entries.firstOrNull { it.number == number } ?: return
+        selectCampaign(pack)
+    }
+
+    fun stepSelectedJet(delta: Int) {
+        val jets = JetType.entries
+        val currentIdx = jets.indexOfFirst { it.id == stats.value.selectedJetId }.coerceAtLeast(0)
+        val nextIdx = (currentIdx + delta).mod(jets.size)
+        selectJet(jets[nextIdx])
+    }
+
+    fun selectLeaderboardTab(tabIndex: Int) {
+        _selectedLeaderboardTab.value = tabIndex.coerceIn(0, 3)
+    }
+
     fun selectMode(mode: GameMode) {
         _selectedMode.value = mode
+    }
+
+    fun selectTrainingDrill(drill: TrainingDrill) {
+        _selectedTrainingDrill.value = drill
+    }
+
+    fun triggerPracticeBossNow() {
+        engine.triggerPracticeBossNow()
     }
 
     fun toggleMute() {
@@ -439,6 +562,17 @@ class SkyStrikerViewModel(
             preferences.setMusicStyle(style.id)
         }
     }
+
+    fun remixMusicTrack(): String {
+        if (stats.value.musicStyleId == MusicStyle.OFF.id) {
+            selectMusicStyle(MusicStyle.MIX)
+        } else {
+            musicEngine.triggerRandomRemix()
+        }
+        return musicEngine.remixLabel
+    }
+
+    fun currentMusicRemixLabel(): String = musicEngine.remixLabel
 
     fun toggleTargetFps() {
         val nextFps = when (stats.value.targetFps) {
@@ -478,6 +612,17 @@ class SkyStrikerViewModel(
         }
     }
 
+    fun toggleMouseHoverSteer() {
+        setMouseHoverSteer(!stats.value.mouseHoverSteer)
+    }
+
+    fun setAutoFireEnabled(enabled: Boolean) {
+        engine.setAutoFireEnabled(enabled)
+        viewModelScope.launch {
+            preferences.setAutoFireEnabled(enabled)
+        }
+    }
+
     fun setShowTrophyHud(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setShowTrophyHud(enabled)
@@ -490,16 +635,95 @@ class SkyStrikerViewModel(
         }
     }
 
-    fun startMission(stageOverride: Int? = null, modeOverride: GameMode? = null) {
+    fun setLanguage(language: String) {
+        viewModelScope.launch {
+            preferences.setLanguage(language)
+        }
+    }
+
+    fun setGraphicsQuality(quality: GraphicsQuality) {
+        viewModelScope.launch {
+            preferences.applyGraphicsPreset(quality)
+        }
+    }
+
+    fun setGraphicsShadows(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGraphicsShadows(enabled)
+        }
+    }
+
+    fun setGraphicsWaterReflections(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGraphicsWaterReflections(enabled)
+        }
+    }
+
+    fun setGraphicsGlowEffects(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGraphicsGlowEffects(enabled)
+        }
+    }
+
+    fun setGraphicsWeatherDensity(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGraphicsWeatherDensity(enabled)
+        }
+    }
+
+    fun setGraphicsParticleDensity(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGraphicsParticleDensity(enabled)
+        }
+    }
+
+    fun setGraphicsScreenDistortion(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGraphicsScreenDistortion(enabled)
+        }
+    }
+
+    fun setGraphicsBloomLighting(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGraphicsBloomLighting(enabled)
+        }
+    }
+
+    fun setSoundSpatialAudio(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setSoundSpatialAudio(enabled)
+        }
+    }
+
+    fun setSoundSynthReverb(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setSoundSynthReverb(enabled)
+        }
+    }
+
+    fun setSoundBassBoost(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setSoundBassBoost(enabled)
+        }
+    }
+
+    fun startMission(
+        stageOverride: Int? = null,
+        modeOverride: GameMode? = null,
+        trainingDrillOverride: TrainingDrill? = null,
+    ) {
         val currentStats = stats.value
         val jet = JetType.fromId(currentStats.selectedJetId)
         val campaign = CampaignPack.fromId(currentStats.selectedCampaignId)
         val mode = modeOverride ?: _selectedMode.value
+        val drill = trainingDrillOverride ?: _selectedTrainingDrill.value
         _selectedMode.value = mode
+        _selectedTrainingDrill.value = drill
+        val maxUnlocked = currentStats.maxUnlockedStageForCampaign(campaign)
         val stage = if (mode == GameMode.ENDLESS) {
             1
         } else {
-            (stageOverride ?: _selectedStage.value).coerceIn(1, CampaignPack.STAGES_PER_CAMPAIGN)
+            (stageOverride ?: _selectedStage.value).coerceIn(1, maxUnlocked)
         }
         if (mode == GameMode.ARCADE) {
             _selectedStage.value = stage
@@ -517,14 +741,33 @@ class SkyStrikerViewModel(
             preservePlayerProgression = false,
             mode = mode,
             campaign = campaign,
+            trainingDrill = drill,
         )
+        setGameplayActive(true)
         _route.value = GameRoute.PLAYING
     }
 
-    fun syncMusicForHud(stageNumber: Int, isBossBattle: Boolean) {
+    fun startTrainingMission(drill: TrainingDrill = _selectedTrainingDrill.value) {
+        startMission(
+            modeOverride = GameMode.TRAINING,
+            trainingDrillOverride = drill,
+        )
+    }
+
+    fun syncMusicForHud(
+        stageNumber: Int,
+        isBossBattle: Boolean,
+        bossName: String? = null,
+        isRareOrSecretBoss: Boolean = false,
+    ) {
         val campaign = CampaignPack.fromId(stats.value.selectedCampaignId)
-        musicEngine.currentStage = campaign.themeForStage(stageNumber).stageNumber
-        musicEngine.isBossActive = isBossBattle
+        musicEngine.syncStageAndBoss(
+            stageNumber = stageNumber,
+            campaignNumber = campaign.number,
+            bossActive = isBossBattle,
+            bossName = bossName,
+            isRareOrSecretBoss = isRareOrSecretBoss,
+        )
     }
 
     fun setAppForeground(foreground: Boolean) {
@@ -542,6 +785,7 @@ class SkyStrikerViewModel(
         musicEngine.isBossActive = false
         hardwareInput.reset()
         _route.value = GameRoute.HANGAR
+        setGameplayActive(false)
     }
 
     override fun onCleared() {

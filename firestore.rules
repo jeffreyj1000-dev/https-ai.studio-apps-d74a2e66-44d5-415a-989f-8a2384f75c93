@@ -64,7 +64,7 @@ service cloud.firestore {
              data.score is int &&
              data.score >= 0 && data.score <= 999999999 &&
              data.stageReached is int &&
-             data.stageReached >= 1 && data.stageReached <= 100 &&
+             data.stageReached >= 1 && data.stageReached <= 1000 &&
              data.endlessWave is int &&
              data.endlessWave >= 1 && data.endlessWave <= 9999 &&
              isValidRank(data.pilotRank) &&
@@ -106,7 +106,7 @@ service cloud.firestore {
              data.medalScore is int && data.medalScore >= 0 && data.medalScore <= 999999999 &&
              data.cancelBonusScore is int && data.cancelBonusScore >= 0 && data.cancelBonusScore <= 999999999 &&
              data.clearBonusScore is int && data.clearBonusScore >= 0 && data.clearBonusScore <= 999999999 &&
-             data.stageReached is int && data.stageReached >= 1 && data.stageReached <= 100 &&
+             data.stageReached is int && data.stageReached >= 1 && data.stageReached <= 1000 &&
              data.endlessWave is int && data.endlessWave >= 1 && data.endlessWave <= 9999 &&
              isValidRank(data.pilotRank) &&
              data.maxCombo is int && data.maxCombo >= 0 && data.maxCombo <= 99 &&

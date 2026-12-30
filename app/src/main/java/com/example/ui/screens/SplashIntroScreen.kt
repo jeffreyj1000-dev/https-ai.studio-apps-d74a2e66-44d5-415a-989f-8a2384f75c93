@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.Localization
 import com.example.ui.theme.AfterburnerGold
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.ArcadeCyan
@@ -54,6 +56,7 @@ import com.example.ui.theme.TextSecondary
 
 @Composable
 fun SplashIntroScreen(
+    languageCode: String = "en",
     onEnterTitle: () -> Unit,
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "splash_pulse")
@@ -99,6 +102,8 @@ fun SplashIntroScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .widthIn(max = 560.dp)
+                .align(Alignment.Center)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -106,7 +111,7 @@ fun SplashIntroScreen(
 
             // Studio / Creator Banner
             Text(
-                text = "PRESENTED BY SQUADRON STUDIOS",
+                text = Localization.getString(languageCode, "splash_presented_by"),
                 style = MaterialTheme.typography.labelLarge,
                 color = ArcadeCyan,
                 letterSpacing = 3.sp,
@@ -117,7 +122,7 @@ fun SplashIntroScreen(
 
             // Creator Credit
             Text(
-                text = "CREATED BY\nJEFFREYJ1000",
+                text = Localization.getString(languageCode, "splash_created_by"),
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontSize = 38.sp,
                     fontWeight = FontWeight.Bold,
@@ -159,7 +164,7 @@ fun SplashIntroScreen(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "33 FIGHTERS • 300 STAGES • ENDLESS & BOSS BATTLES",
+                text = Localization.getString(languageCode, "title_subtitle"),
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary,
                 letterSpacing = 1.2.sp,
@@ -183,7 +188,7 @@ fun SplashIntroScreen(
                     .testTag("enter_title_button"),
             ) {
                 Text(
-                    text = "PRESS TO START // ENTER",
+                    text = Localization.getString(languageCode, "press_to_start"),
                     style = MaterialTheme.typography.titleLarge,
                     letterSpacing = 1.5.sp,
                 )
@@ -192,7 +197,7 @@ fun SplashIntroScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "TAP ANYWHERE TO CONTINUE",
+                text = Localization.getString(languageCode, "tap_to_continue"),
                 style = MaterialTheme.typography.labelSmall,
                 color = AfterburnerGold,
                 textAlign = TextAlign.Center,

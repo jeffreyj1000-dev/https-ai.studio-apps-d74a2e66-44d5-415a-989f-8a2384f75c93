@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,13 +52,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.ArcadeStats
+import com.example.data.Localization
+import com.example.game.engine.StageScript
 import com.example.game.model.CampaignPack
+import com.example.game.model.StageLengthClass
 import com.example.ui.theme.AfterburnerGold
 import com.example.ui.theme.AlertCrimson
+import com.example.ui.theme.ArcadeCyan
 import com.example.ui.theme.CockpitBlack
 import com.example.ui.theme.CockpitBorder
 import com.example.ui.theme.CockpitCard
 import com.example.ui.theme.CockpitSurface
+import com.example.ui.theme.PlasmaViolet
 import com.example.ui.theme.RadarEmerald
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -67,6 +74,7 @@ fun CampaignAndStageSelector(
     stats: ArcadeStats,
     selectedCampaign: CampaignPack,
     selectedStage: Int,
+    languageCode: String = "en",
     onSelectCampaign: (CampaignPack) -> Unit,
     onSelectStage: (Int) -> Unit,
     testTagPrefix: String,
@@ -74,11 +82,14 @@ fun CampaignAndStageSelector(
 ) {
     var showStageBrowser by remember { mutableStateOf(false) }
 
+    val maxUnlockedStage = stats.maxUnlockedStageForCampaign(selectedCampaign)
+    val isReplayableSelected = stats.isStageReplayable(selectedCampaign, selectedStage)
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 3 Distinct Campaigns Row (100 stages each)
+        // 3 Distinct Campaigns Row (1,000 stages each)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -107,7 +118,7 @@ fun CampaignAndStageSelector(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = "CAMP ${pack.number}",
+                            text = "${Localization.getString(languageCode, "camp_prefix")} ${pack.number}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
@@ -116,18 +127,19 @@ fun CampaignAndStageSelector(
                             maxLines = 1,
                         )
                         Text(
-                            text = pack.shortLabel,
+                            text = Localization.getCampaignTitle(languageCode, pack),
                             style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                             ),
                             color = if (isSelected) TextPrimary else pack.accentColor.copy(alpha = 0.9f),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "$cleared/100",
+                            text = "$cleared/${CampaignPack.STAGES_PER_CAMPAIGN}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                            color = if (cleared >= 100) AfterburnerGold else TextSecondary,
+                            color = if (cleared >= CampaignPack.STAGES_PER_CAMPAIGN) AfterburnerGold else TextSecondary,
                             maxLines = 1,
                         )
                     }
@@ -135,7 +147,60 @@ fun CampaignAndStageSelector(
             }
         }
 
-        // Stage 1..100 Quick Stepper + Grid Browser Trigger
+        // Short Unique Campaign Story Briefing Card
+        Surface(
+            color = CockpitBlack.copy(alpha = 0.80f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, selectedCampaign.accentColor.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("${testTagPrefix}_campaign_story_card"),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = Localization.getCampaignTitle(languageCode, selectedCampaign),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = selectedCampaign.accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        color = selectedCampaign.accentColor.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(5.dp),
+                        border = BorderStroke(0.8.dp, selectedCampaign.accentColor.copy(alpha = 0.5f)),
+                    ) {
+                        Text(
+                            text = "${selectedCampaign.exclusiveBosses().size} BOSSES • ${selectedCampaign.exclusiveThemes().size} ZONES",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
+                            color = selectedCampaign.accentColor,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = selectedCampaign.storySummary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
+                    color = TextPrimary.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        // Stage 1..1000 Unlocked Stepper + Grid Browser Trigger
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -143,8 +208,8 @@ fun CampaignAndStageSelector(
         ) {
             Surface(
                 onClick = {
-                    val prev = if (selectedStage <= 1) CampaignPack.STAGES_PER_CAMPAIGN else selectedStage - 1
-                    onSelectStage(prev)
+                    val prev = if (selectedStage <= 1) maxUnlockedStage else selectedStage - 1
+                    onSelectStage(prev.coerceIn(1, maxUnlockedStage))
                 },
                 color = CockpitSurface.copy(alpha = 0.90f),
                 shape = RoundedCornerShape(10.dp),
@@ -172,6 +237,9 @@ fun CampaignAndStageSelector(
                     .height(48.dp)
                     .testTag("${testTagPrefix}_stage_picker"),
             ) {
+                val lengthClass = StageScript.stageLengthClassFor(selectedStage)
+                val stageLoc = selectedCampaign.themeForStage(selectedStage)
+                val stageBoss = selectedCampaign.bossForStage(selectedStage)
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -181,7 +249,7 @@ fun CampaignAndStageSelector(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${selectedCampaign.title} • STG ${selectedStage.toString().padStart(3, '0')}/100",
+                            text = "${Localization.getCampaignTitle(languageCode, selectedCampaign)} • ${Localization.getString(languageCode, "stage_prefix")} ${selectedStage.toString().padStart(4, '0')}/${CampaignPack.STAGES_PER_CAMPAIGN}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -191,7 +259,7 @@ fun CampaignAndStageSelector(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = selectedCampaign.stageTitle(selectedStage),
+                            text = "${stageLoc.shortLabel} • ${stageBoss.bossName}",
                             style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                             color = TextPrimary,
                             maxLines = 1,
@@ -199,9 +267,22 @@ fun CampaignAndStageSelector(
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        color = (if (isReplayableSelected) RadarEmerald else AfterburnerGold).copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(5.dp),
+                        border = BorderStroke(0.8.dp, (if (isReplayableSelected) RadarEmerald else AfterburnerGold).copy(alpha = 0.6f)),
+                    ) {
+                        Text(
+                            text = "${lengthClass.badge} • ${if (isReplayableSelected) Localization.getString(languageCode, "replay_stage") else Localization.getString(languageCode, "new_sector")}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
+                            color = if (isReplayableSelected) RadarEmerald else AfterburnerGold,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Icon(
                         imageVector = Icons.Filled.Apps,
-                        contentDescription = "Browse all 100 stages",
+                        contentDescription = "Browse stages",
                         tint = selectedCampaign.accentColor,
                         modifier = Modifier.size(18.dp),
                     )
@@ -210,8 +291,8 @@ fun CampaignAndStageSelector(
 
             Surface(
                 onClick = {
-                    val next = if (selectedStage >= CampaignPack.STAGES_PER_CAMPAIGN) 1 else selectedStage + 1
-                    onSelectStage(next)
+                    val next = if (selectedStage >= maxUnlockedStage) 1 else selectedStage + 1
+                    onSelectStage(next.coerceIn(1, maxUnlockedStage))
                 },
                 color = CockpitSurface.copy(alpha = 0.90f),
                 shape = RoundedCornerShape(10.dp),
@@ -235,7 +316,9 @@ fun CampaignAndStageSelector(
         StageGridModalDialog(
             campaign = selectedCampaign,
             clearedCount = stats.clearedForCampaign(selectedCampaign),
+            maxUnlockedStage = maxUnlockedStage,
             selectedStage = selectedStage,
+            languageCode = languageCode,
             onSelectStage = { stage ->
                 onSelectStage(stage)
                 showStageBrowser = false
@@ -249,12 +332,14 @@ fun CampaignAndStageSelector(
 private fun StageGridModalDialog(
     campaign: CampaignPack,
     clearedCount: Int,
+    maxUnlockedStage: Int,
     selectedStage: Int,
+    languageCode: String = "en",
     onSelectStage: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val gridState = rememberLazyGridState(
-        initialFirstVisibleItemIndex = (selectedStage - 1).coerceIn(0, 99),
+        initialFirstVisibleItemIndex = (selectedStage - 1).coerceIn(0, CampaignPack.STAGES_PER_CAMPAIGN - 1),
     )
     val coroutineScope = rememberCoroutineScope()
 
@@ -268,6 +353,7 @@ private fun StageGridModalDialog(
             border = BorderStroke(1.5.dp, campaign.accentColor),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
+                .widthIn(max = 620.dp)
                 .heightIn(max = 560.dp),
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
@@ -278,20 +364,20 @@ private fun StageGridModalDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "CAMPAIGN ${campaign.number} // 100 STAGES",
+                            text = "${Localization.getString(languageCode, "camp_prefix")} ${campaign.number} // 3,000 STAGES",
                             style = MaterialTheme.typography.labelSmall,
                             color = campaign.accentColor,
                         )
                         Text(
-                            text = campaign.title,
+                            text = Localization.getCampaignTitle(languageCode, campaign),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "CLEARED $clearedCount / 100 • GOLD = CHAPTER BOSS",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            text = "${Localization.getString(languageCode, "stages_cleared")} $clearedCount / 3000 • ${Localization.getString(languageCode, "stage_prefix")} $maxUnlockedStage",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                             color = TextSecondary,
                         )
                     }
@@ -312,25 +398,31 @@ private fun StageGridModalDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Quick Jump Ranges (1-20, 21-40, 41-60, 61-80, 81-100)
+                // Quick Jump Ranges (100-stage blocks across 1..1000)
+                val rangeScrollState = rememberScrollState()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .mouseWheelHorizontalScroll(rangeScrollState)
+                        .horizontalScroll(rangeScrollState),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val ranges = listOf(1 to 20, 21 to 40, 41 to 60, 61 to 80, 81 to 100)
+                    val ranges = (0 until 10).map { block -> (block * 100 + 1) to ((block + 1) * 100) }
                     ranges.forEach { (start, end) ->
+                        val rangeUnlocked = start <= maxUnlockedStage
                         Surface(
                             onClick = {
                                 coroutineScope.launch {
                                     gridState.animateScrollToItem(start - 1)
                                 }
                             },
-                            color = CockpitSurface,
+                            color = if (rangeUnlocked) CockpitSurface else CockpitSurface.copy(alpha = 0.45f),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, campaign.accentColor.copy(alpha = 0.5f)),
-                            modifier = Modifier.height(36.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (rangeUnlocked) campaign.accentColor.copy(alpha = 0.55f) else CockpitBorder.copy(alpha = 0.45f),
+                            ),
+                            modifier = Modifier.height(48.dp),
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 10.dp),
@@ -339,7 +431,7 @@ private fun StageGridModalDialog(
                                 Text(
                                     text = "$start–$end",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = campaign.accentColor,
+                                    color = if (rangeUnlocked) campaign.accentColor else TextSecondary.copy(alpha = 0.6f),
                                 )
                             }
                         }
@@ -362,18 +454,25 @@ private fun StageGridModalDialog(
                         val stageNum = index + 1
                         val isSelected = stageNum == selectedStage
                         val isCleared = stageNum <= clearedCount
+                        val isUnlocked = stageNum <= maxUnlockedStage
                         val isBossMilestone = stageNum % 10 == 0
+                        val stageLen = StageScript.stageLengthClassFor(stageNum)
                         val borderColor = when {
+                            !isUnlocked -> CockpitBorder.copy(alpha = 0.40f)
                             isSelected -> campaign.accentColor
+                            isCleared -> RadarEmerald.copy(alpha = 0.65f)
                             isBossMilestone -> AfterburnerGold.copy(alpha = 0.75f)
-                            isCleared -> RadarEmerald.copy(alpha = 0.6f)
-                            else -> CockpitBorder
+                            stageLen == StageLengthClass.MARATHON -> PlasmaViolet.copy(alpha = 0.68f)
+                            else -> AfterburnerGold.copy(alpha = 0.55f)
                         }
                         Surface(
                             onClick = { onSelectStage(stageNum) },
+                            enabled = isUnlocked,
                             color = when {
+                                !isUnlocked -> CockpitSurface.copy(alpha = 0.40f)
                                 isSelected -> campaign.accentColor.copy(alpha = 0.28f)
                                 isBossMilestone -> AlertCrimson.copy(alpha = 0.16f)
+                                stageLen == StageLengthClass.MARATHON -> PlasmaViolet.copy(alpha = 0.12f)
                                 else -> CockpitSurface
                             },
                             shape = RoundedCornerShape(8.dp),
@@ -387,28 +486,57 @@ private fun StageGridModalDialog(
                                     text = stageNum.toString(),
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
+                                        fontSize = 12.sp,
                                     ),
                                     color = when {
+                                        !isUnlocked -> TextSecondary.copy(alpha = 0.45f)
                                         isSelected -> TextPrimary
                                         isBossMilestone -> AfterburnerGold
+                                        stageLen == StageLengthClass.MARATHON -> PlasmaViolet
                                         else -> TextPrimary
                                     },
                                 )
-                                if (isCleared) {
+                                Text(
+                                    text = when (stageLen) {
+                                        StageLengthClass.BLITZ -> "S"
+                                        StageLengthClass.STANDARD -> "M"
+                                        StageLengthClass.MARATHON -> "L"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp),
+                                    color = when {
+                                        !isUnlocked -> TextSecondary.copy(alpha = 0.35f)
+                                        stageLen == StageLengthClass.BLITZ -> RadarEmerald
+                                        stageLen == StageLengthClass.STANDARD -> TextSecondary
+                                        else -> PlasmaViolet
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(start = 4.dp, bottom = 2.dp),
+                                )
+                                if (!isUnlocked) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = "Locked stage",
+                                        tint = TextSecondary.copy(alpha = 0.55f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(2.dp)
+                                            .size(10.dp),
+                                    )
+                                } else if (isCleared) {
                                     Icon(
                                         imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = "Cleared",
+                                        contentDescription = "Cleared and replayable",
                                         tint = RadarEmerald,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(2.dp)
                                             .size(10.dp),
                                     )
-                                } else if (isBossMilestone) {
+                                } else {
                                     Icon(
                                         imageVector = Icons.Filled.Star,
-                                        contentDescription = "Chapter Boss",
+                                        contentDescription = if (isBossMilestone) "Chapter Boss" else "Next Stage",
                                         tint = AfterburnerGold,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)

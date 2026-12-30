@@ -12,7 +12,7 @@ import com.example.game.model.PickupKind
  */
 object SpriteAtlas {
 
-    private val commonPalette: Map<Char, Int> = mapOf(
+    internal val commonPalette: Map<Char, Int> = mapOf(
         '.' to 0x00000000,
         'K' to 0xFF070B14.toInt(), // Crisp deep outline
         'N' to 0xFF0F172A.toInt(), // Deep gunmetal panel seam
@@ -992,20 +992,22 @@ object SpriteAtlas {
 
     fun getEnemySprite(kind: EnemyKind, animFrame: Int): CompiledSprite {
         val f = animFrame % 2 == 0
-        return when (kind) {
-            EnemyKind.FOREST_SCOUT -> if (f) scout0Sprite else scout1Sprite
-            EnemyKind.FOREST_CANOPY_CHOPPER -> if (f) chopper0Sprite else chopper1Sprite
-            EnemyKind.FOREST_RIVER_BARGE -> if (f) cruiser0Sprite else cruiser1Sprite
-            EnemyKind.DESERT_INTERCEPTOR -> if (f) interceptor0Sprite else interceptor1Sprite
-            EnemyKind.DESERT_STRATA_BOMBER -> if (f) bomber0Sprite else bomber1Sprite
-            EnemyKind.DESERT_HALFTRAK -> if (f) cruiser0Sprite else cruiser1Sprite
-            EnemyKind.CITADEL_STALKER_ACE -> if (f) ace0Sprite else ace1Sprite
-            EnemyKind.CITADEL_MAGMA_DRONE -> if (f) scout0Sprite else scout1Sprite
-            EnemyKind.CITADEL_BASTION_CRUISER -> if (f) cruiser0Sprite else cruiser1Sprite
+        return when (EnemyVisualCatalog.specFor(kind).silhouette) {
+            EnemySilhouette.SCOUT -> if (f) scout0Sprite else scout1Sprite
+            EnemySilhouette.CHOPPER -> if (f) chopper0Sprite else chopper1Sprite
+            EnemySilhouette.CRUISER -> if (f) cruiser0Sprite else cruiser1Sprite
+            EnemySilhouette.INTERCEPTOR -> if (f) interceptor0Sprite else interceptor1Sprite
+            EnemySilhouette.BOMBER -> if (f) bomber0Sprite else bomber1Sprite
+            EnemySilhouette.ACE -> if (f) ace0Sprite else ace1Sprite
+            EnemySilhouette.GALAGA_BEE -> if (f) GalagaSpriteLibrary.bee0 else GalagaSpriteLibrary.bee1
+            EnemySilhouette.GALAGA_BUTTERFLY -> if (f) GalagaSpriteLibrary.butterfly0 else GalagaSpriteLibrary.butterfly1
+            EnemySilhouette.GALAGA_BOSS_BUG -> if (f) GalagaSpriteLibrary.bossBug0 else GalagaSpriteLibrary.bossBug1
         }
     }
 
     fun getBossSprite(kind: BossKind, phase: Int): CompiledSprite {
+        ExtendedBossSpriteLibrary.getSprite(kind, phase)?.let { return it }
+        MegaBossSpriteLibrary.getSprite(kind, phase)?.let { return it }
         return when (kind) {
             BossKind.POSEIDON_DREADNOUGHT -> if (phase <= 1) boss1P1Sprite else boss1P2Sprite
             BossKind.VALKYRIE_FORTRESS -> if (phase <= 1) boss2P1Sprite else boss2P2Sprite
@@ -1013,7 +1015,32 @@ object SpriteAtlas {
             BossKind.TITAN_BEHEMOTH -> if (phase <= 1) boss4P1Sprite else boss4P2Sprite
             BossKind.PHANTOM_STALKER -> if (phase <= 1) boss5P1Sprite else boss5P2Sprite
             BossKind.SOLAR_VANGUARD -> if (phase <= 1) boss6P1Sprite else boss6P2Sprite
+            else -> if (phase <= 1) boss1P1Sprite else boss1P2Sprite
         }
+    }
+
+    @Volatile
+    var isPreloaded: Boolean = false
+        private set
+
+    fun preloadAll() {
+        for (enemy in EnemyKind.entries) {
+            getEnemySprite(enemy, 0)
+            getEnemySprite(enemy, 1)
+        }
+        for (boss in BossKind.entries) {
+            getBossSprite(boss, 1)
+            getBossSprite(boss, 2)
+        }
+        for (pickup in PickupKind.entries) {
+            getPickupSprite(pickup, 0)
+            getPickupSprite(pickup, 1)
+        }
+        FighterSpriteLibrary.preloadAll()
+        ExtendedBossSpriteLibrary.preloadAll()
+        MegaBossSpriteLibrary.preloadAll()
+        GalagaSpriteLibrary.preloadAll()
+        isPreloaded = true
     }
 
     fun getPickupSprite(kind: PickupKind, animFrame: Int): CompiledSprite {

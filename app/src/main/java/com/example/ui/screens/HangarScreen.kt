@@ -66,20 +66,24 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ArcadeStats
+import com.example.data.Localization
 import com.example.game.model.CampaignPack
 import com.example.game.model.FighterCategory
 import com.example.game.model.FighterSortOption
 import com.example.game.model.GameMode
 import com.example.game.model.JetType
+import com.example.game.model.TrainingDrill
 import com.example.game.model.fireRateRating
 import com.example.game.model.sortBadgeText
 import com.example.game.model.sortedByOption
 import com.example.game.sprites.SpriteAtlas
+import com.example.ui.DeviceViewportProfile
 import com.example.ui.components.CampaignAndStageSelector
 import com.example.ui.components.CountryFlag
 import com.example.ui.components.FighterShieldAndStatsCard
 import com.example.ui.components.FighterSpotlightHeaderCard
 import com.example.ui.components.FireRatePowerUpCard
+import com.example.ui.components.mouseWheelHorizontalScroll
 import com.example.ui.theme.AfterburnerGold
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.ArcadeCyan
@@ -98,10 +102,12 @@ fun HangarScreen(
     stats: ArcadeStats,
     selectedStage: Int,
     selectedMode: GameMode,
+    selectedTrainingDrill: TrainingDrill = TrainingDrill.WAVE_PACING,
     onSelectJet: (JetType) -> Unit,
     onSelectCampaign: (CampaignPack) -> Unit,
     onSelectStage: (Int) -> Unit,
     onSelectMode: (GameMode) -> Unit,
+    onSelectTrainingDrill: (TrainingDrill) -> Unit = {},
     onLaunchMission: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -154,13 +160,16 @@ fun HangarScreen(
         ) {
             FighterSelectTopBar(
                 selectedJet = selectedJet,
+                languageCode = stats.selectedLanguage,
                 onBack = onBack,
             )
 
             Spacer(modifier = Modifier.height(10.dp))
 
             BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                val isWideLayout = maxWidth >= 700.dp
+                val isWideLayout = remember(maxWidth, maxHeight) {
+                    DeviceViewportProfile.compute(widthDp = maxWidth.value, heightDp = maxHeight.value).hangarWideLayout
+                }
 
                 if (isWideLayout) {
                     Row(
@@ -176,6 +185,7 @@ fun HangarScreen(
                             FilterAndSortBar(
                                 selectedCategory = selectedCategory,
                                 sortOption = sortOption,
+                                languageCode = stats.selectedLanguage,
                                 onSelectCategory = { selectedCategory = it },
                                 onSelectSort = { sortOption = it },
                             )
@@ -192,6 +202,7 @@ fun HangarScreen(
                                         jet = jet,
                                         isSelected = jet == selectedJet,
                                         sortOption = sortOption,
+                                        languageCode = stats.selectedLanguage,
                                         onClick = { onSelectJet(jet) },
                                     )
                                 }
@@ -214,26 +225,40 @@ fun HangarScreen(
                                     jet = selectedJet,
                                     animClock = animClock,
                                     previewPowerLevel = previewPowerLevel,
+                                    languageCode = stats.selectedLanguage,
                                 )
-                                FighterShieldAndStatsCard(jet = selectedJet)
+                                FighterShieldAndStatsCard(
+                                    jet = selectedJet,
+                                    languageCode = stats.selectedLanguage,
+                                )
                                 FireRatePowerUpCard(
                                     jet = selectedJet,
                                     previewPowerLevel = previewPowerLevel,
                                     onSelectPowerLevel = { previewPowerLevel = it },
+                                    languageCode = stats.selectedLanguage,
                                 )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "[Q/E] CYCLE JET • [1-3] MODE • [F5] DEPLOY • [ESC] BACK",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                color = TextSecondary,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
                             MissionDeployFooter(
                                 stats = stats,
                                 selectedJet = selectedJet,
                                 selectedCampaign = selectedCampaign,
                                 selectedStage = selectedStage,
                                 selectedMode = selectedMode,
+                                selectedTrainingDrill = selectedTrainingDrill,
                                 showStagePicker = showStagePicker,
+                                languageCode = stats.selectedLanguage,
                                 onToggleStagePicker = { showStagePicker = !showStagePicker },
                                 onSelectMode = onSelectMode,
                                 onSelectCampaign = onSelectCampaign,
                                 onSelectStage = onSelectStage,
+                                onSelectTrainingDrill = onSelectTrainingDrill,
                                 onLaunchMission = onLaunchMission,
                             )
                         }
@@ -253,22 +278,28 @@ fun HangarScreen(
                                     jet = selectedJet,
                                     animClock = animClock,
                                     previewPowerLevel = previewPowerLevel,
+                                    languageCode = stats.selectedLanguage,
                                 )
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "shield_stats_card") {
-                                FighterShieldAndStatsCard(jet = selectedJet)
+                                FighterShieldAndStatsCard(
+                                    jet = selectedJet,
+                                    languageCode = stats.selectedLanguage,
+                                )
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "fire_rate_powerup_card") {
                                 FireRatePowerUpCard(
                                     jet = selectedJet,
                                     previewPowerLevel = previewPowerLevel,
                                     onSelectPowerLevel = { previewPowerLevel = it },
+                                    languageCode = stats.selectedLanguage,
                                 )
                             }
                             item(span = { GridItemSpan(maxLineSpan) }, key = "filter_sort_bar") {
                                 FilterAndSortBar(
                                     selectedCategory = selectedCategory,
                                     sortOption = sortOption,
+                                    languageCode = stats.selectedLanguage,
                                     onSelectCategory = { selectedCategory = it },
                                     onSelectSort = { sortOption = it },
                                 )
@@ -278,6 +309,7 @@ fun HangarScreen(
                                     jet = jet,
                                     isSelected = jet == selectedJet,
                                     sortOption = sortOption,
+                                    languageCode = stats.selectedLanguage,
                                     onClick = { onSelectJet(jet) },
                                 )
                             }
@@ -291,11 +323,14 @@ fun HangarScreen(
                             selectedCampaign = selectedCampaign,
                             selectedStage = selectedStage,
                             selectedMode = selectedMode,
+                            selectedTrainingDrill = selectedTrainingDrill,
                             showStagePicker = showStagePicker,
+                            languageCode = stats.selectedLanguage,
                             onToggleStagePicker = { showStagePicker = !showStagePicker },
                             onSelectMode = onSelectMode,
                             onSelectCampaign = onSelectCampaign,
                             onSelectStage = onSelectStage,
+                            onSelectTrainingDrill = onSelectTrainingDrill,
                             onLaunchMission = onLaunchMission,
                         )
                     }
@@ -308,6 +343,7 @@ fun HangarScreen(
 @Composable
 private fun FighterSelectTopBar(
     selectedJet: JetType,
+    languageCode: String = "en",
     onBack: () -> Unit,
 ) {
     Row(
@@ -333,14 +369,14 @@ private fun FighterSelectTopBar(
             Spacer(modifier = Modifier.width(12.dp))
             Column {
                 Text(
-                    text = "FIGHTER JET SELECT",
+                    text = Localization.getString(languageCode, "fighter_select"),
                     style = MaterialTheme.typography.headlineMedium,
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${JetType.entries.size} AIRCRAFT • SHIELDS & POWER-UPS",
+                    text = Localization.getString(languageCode, "fighter_select_sub"),
                     style = MaterialTheme.typography.labelSmall,
                     color = ArcadeCyan,
                     maxLines = 1,
@@ -370,14 +406,18 @@ private fun FighterSelectTopBar(
 private fun FilterAndSortBar(
     selectedCategory: FighterCategory,
     sortOption: FighterSortOption,
+    languageCode: String = "en",
     onSelectCategory: (FighterCategory) -> Unit,
     onSelectSort: (FighterSortOption) -> Unit,
 ) {
+    val categoryScroll = rememberScrollState()
+    val sortScroll = rememberScrollState()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(categoryScroll)
+                .mouseWheelHorizontalScroll(categoryScroll),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FighterCategory.entries.forEach { category ->
@@ -399,7 +439,7 @@ private fun FilterAndSortBar(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = category.label,
+                            text = Localization.getFighterCategory(languageCode, category),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) ArcadeCyan else TextSecondary,
                         )
@@ -411,12 +451,13 @@ private fun FilterAndSortBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(sortScroll)
+                .mouseWheelHorizontalScroll(sortScroll),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "SORT:",
+                text = Localization.getString(languageCode, "sort_prefix"),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                 color = TextSecondary,
                 modifier = Modifier.padding(end = 2.dp),
@@ -440,7 +481,7 @@ private fun FilterAndSortBar(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = option.label,
+                            text = Localization.getSortOption(languageCode, option),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                             color = if (active) AfterburnerGold else TextSecondary,
                         )
@@ -456,6 +497,7 @@ private fun FighterGridTile(
     jet: JetType,
     isSelected: Boolean,
     sortOption: FighterSortOption,
+    languageCode: String = "en",
     onClick: () -> Unit,
 ) {
     Surface(
@@ -481,13 +523,13 @@ private fun FighterGridTile(
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val sprite = SpriteAtlas.getPlayerSprite(jet, 0)
-                        val pxSize = (size.width * 0.78f).roundToInt()
+                        val pxSize = (size.width * 0.84f).roundToInt()
                         val offset = ((size.width - pxSize) * 0.5f).roundToInt()
                         drawImage(
-                            image = sprite.normal,
+                            image = sprite.hdNormal,
                             dstOffset = IntOffset(offset, offset),
                             dstSize = IntSize(pxSize, pxSize),
-                            filterQuality = FilterQuality.None,
+                            filterQuality = FilterQuality.High,
                         )
                     }
                 }
@@ -496,7 +538,7 @@ private fun FighterGridTile(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "#${jet.unitNumber.toString().padStart(2, '0')} • ${jet.country.displayName.uppercase()}",
+                        text = "#${jet.unitNumber.toString().padStart(2, '0')} • ${Localization.getCountryName(languageCode, jet.country).uppercase()}",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
                         color = jet.accentColor,
                         maxLines = 1,
@@ -585,50 +627,107 @@ private fun MissionDeployFooter(
     selectedCampaign: CampaignPack,
     selectedStage: Int,
     selectedMode: GameMode,
+    selectedTrainingDrill: TrainingDrill,
     showStagePicker: Boolean,
+    languageCode: String = "en",
     onToggleStagePicker: () -> Unit,
     onSelectMode: (GameMode) -> Unit,
     onSelectCampaign: (CampaignPack) -> Unit,
     onSelectStage: (Int) -> Unit,
+    onSelectTrainingDrill: (TrainingDrill) -> Unit,
     onLaunchMission: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AnimatedVisibility(visible = showStagePicker) {
-            if (selectedMode == GameMode.ARCADE) {
-                CampaignAndStageSelector(
-                    stats = stats,
-                    selectedCampaign = selectedCampaign,
-                    selectedStage = selectedStage,
-                    onSelectCampaign = onSelectCampaign,
-                    onSelectStage = onSelectStage,
-                    testTagPrefix = "hangar",
-                )
-            } else {
-                Surface(
-                    color = CockpitCard,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, AfterburnerGold.copy(alpha = 0.55f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    Row(
+            when (selectedMode) {
+                GameMode.ARCADE -> {
+                    CampaignAndStageSelector(
+                        stats = stats,
+                        selectedCampaign = selectedCampaign,
+                        selectedStage = selectedStage,
+                        languageCode = languageCode,
+                        onSelectCampaign = onSelectCampaign,
+                        onSelectStage = onSelectStage,
+                        testTagPrefix = "hangar",
+                    )
+                }
+                GameMode.TRAINING -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            TrainingDrill.entries.forEach { drill ->
+                                val active = drill == selectedTrainingDrill
+                                Surface(
+                                    onClick = { onSelectTrainingDrill(drill) },
+                                    color = if (active) RadarEmerald.copy(alpha = 0.22f) else CockpitCard,
+                                    shape = RoundedCornerShape(9.dp),
+                                    border = BorderStroke(
+                                        width = if (active) 1.5.dp else 1.dp,
+                                        color = if (active) RadarEmerald else CockpitBorder,
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("hangar_training_drill_${drill.name}"),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = Localization.getTrainingDrillName(languageCode, drill),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = if (active) RadarEmerald else TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        CampaignAndStageSelector(
+                            stats = stats,
+                            selectedCampaign = selectedCampaign,
+                            selectedStage = selectedStage,
+                            languageCode = languageCode,
+                            onSelectCampaign = onSelectCampaign,
+                            onSelectStage = onSelectStage,
+                            testTagPrefix = "hangar_training",
+                        )
+                    }
+                }
+                GameMode.ENDLESS -> {
+                    Surface(
+                        color = CockpitCard,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, AfterburnerGold.copy(alpha = 0.55f)),
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .fillMaxWidth()
+                            .height(48.dp),
                     ) {
-                        Text(
-                            text = "BOSS EVERY 5 WAVES • SCALING SECTORS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AfterburnerGold,
-                        )
-                        Text(
-                            text = if (stats.endlessBestWave > 0) "BEST W${stats.endlessBestWave}" else "NEW RUN",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ArcadeCyan,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "BOSS EVERY 5 WAVES • SCALING SECTORS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AfterburnerGold,
+                            )
+                            Text(
+                                text = if (stats.endlessBestWave > 0) "BEST W${stats.endlessBestWave}" else "NEW RUN",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ArcadeCyan,
+                            )
+                        }
                     }
                 }
             }
@@ -639,6 +738,8 @@ private fun MissionDeployFooter(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val isCampaign = selectedMode == GameMode.ARCADE
+            val isEndless = selectedMode == GameMode.ENDLESS
+            val isTraining = selectedMode == GameMode.TRAINING
             Surface(
                 onClick = { onSelectMode(GameMode.ARCADE) },
                 color = if (isCampaign) ArcadeCyan.copy(alpha = 0.22f) else CockpitSurface,
@@ -654,7 +755,7 @@ private fun MissionDeployFooter(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = "CAMPAIGN",
+                        text = Localization.getCampaignTitle(languageCode, selectedCampaign).take(8).uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = if (isCampaign) ArcadeCyan else TextSecondary,
                     )
@@ -663,11 +764,11 @@ private fun MissionDeployFooter(
 
             Surface(
                 onClick = { onSelectMode(GameMode.ENDLESS) },
-                color = if (!isCampaign) AfterburnerGold.copy(alpha = 0.22f) else CockpitSurface,
+                color = if (isEndless) AfterburnerGold.copy(alpha = 0.22f) else CockpitSurface,
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
-                    width = if (!isCampaign) 1.5.dp else 1.dp,
-                    color = if (!isCampaign) AfterburnerGold else CockpitBorder,
+                    width = if (isEndless) 1.5.dp else 1.dp,
+                    color = if (isEndless) AfterburnerGold else CockpitBorder,
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -682,14 +783,36 @@ private fun MissionDeployFooter(
                     Icon(
                         imageVector = Icons.Filled.AllInclusive,
                         contentDescription = null,
-                        tint = if (!isCampaign) AfterburnerGold else TextSecondary,
-                        modifier = Modifier.size(15.dp),
+                        tint = if (isEndless) AfterburnerGold else TextSecondary,
+                        modifier = Modifier.size(14.dp),
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = "ENDLESS",
+                        text = Localization.getString(languageCode, "endless"),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (!isCampaign) AfterburnerGold else TextSecondary,
+                        color = if (isEndless) AfterburnerGold else TextSecondary,
+                    )
+                }
+            }
+
+            Surface(
+                onClick = { onSelectMode(GameMode.TRAINING) },
+                color = if (isTraining) RadarEmerald.copy(alpha = 0.22f) else CockpitSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    width = if (isTraining) 1.5.dp else 1.dp,
+                    color = if (isTraining) RadarEmerald else CockpitBorder,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("hangar_mode_training"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = Localization.getString(languageCode, "training"),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (isTraining) RadarEmerald else TextSecondary,
                     )
                 }
             }
@@ -704,11 +827,15 @@ private fun MissionDeployFooter(
                     .testTag("hangar_stage_toggle"),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (isCampaign) "C${selectedCampaign.number} S$selectedStage" else "INFO",
+                        text = when (selectedMode) {
+                            GameMode.ARCADE -> "C${selectedCampaign.number} S$selectedStage"
+                            GameMode.TRAINING -> "DRILL"
+                            GameMode.ENDLESS -> "INFO"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
                     )
@@ -726,8 +853,12 @@ private fun MissionDeployFooter(
             onClick = onLaunchMission,
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = if (selectedMode == GameMode.ENDLESS) AfterburnerGold else AlertCrimson,
-                contentColor = if (selectedMode == GameMode.ENDLESS) CockpitBlack else TextPrimary,
+                containerColor = when (selectedMode) {
+                    GameMode.ENDLESS -> AfterburnerGold
+                    GameMode.TRAINING -> RadarEmerald
+                    GameMode.ARCADE -> AlertCrimson
+                },
+                contentColor = if (selectedMode == GameMode.ARCADE) TextPrimary else CockpitBlack,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -737,10 +868,10 @@ private fun MissionDeployFooter(
             Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (selectedMode == GameMode.ENDLESS) {
-                    "DEPLOY ENDLESS • ${selectedJet.callsign}"
-                } else {
-                    "DEPLOY C${selectedCampaign.number} STG $selectedStage • ${selectedJet.callsign}"
+                text = when (selectedMode) {
+                    GameMode.ENDLESS -> "${Localization.getString(languageCode, "endless_1_life")} • ${selectedJet.callsign}"
+                    GameMode.TRAINING -> "${Localization.getString(languageCode, "training")} C${selectedCampaign.number} S$selectedStage • ${selectedJet.callsign}"
+                    GameMode.ARCADE -> "${Localization.getString(languageCode, "sort_mission")} C${selectedCampaign.number} S$selectedStage • ${selectedJet.callsign}"
                 },
                 style = MaterialTheme.typography.titleLarge,
                 letterSpacing = 1.sp,

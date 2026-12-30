@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
@@ -33,6 +34,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.audio.MusicStyle
 import com.example.data.ArcadePreferences
 import com.example.data.LeaderboardRepository
+import com.example.game.input.DesktopPlatform
+import com.example.game.input.MenuKeyCallbacks
 import com.example.game.model.GameMode
 import com.example.game.model.GameRoute
 import com.example.ui.SkyStrikerViewModel
@@ -68,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
     internal var hardwareKeyHandler: ((KeyEvent) -> Boolean)? = null
     internal var hardwareMotionHandler: ((MotionEvent) -> Boolean)? = null
+    internal var hardwareFocusLostHandler: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,12 +79,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             SkyStrikerTheme {
                 AppNavigation(
-                    onRegisterHardwareHandlers = { keyHandler, motionHandler ->
+                    onRegisterHardwareHandlers = { keyHandler, motionHandler, focusLostHandler ->
                         hardwareKeyHandler = keyHandler
                         hardwareMotionHandler = motionHandler
+                        hardwareFocusLostHandler = focusLostHandler
                     },
                 )
             }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) {
+            hardwareFocusLostHandler?.invoke()
         }
     }
 
@@ -102,7 +114,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AppNavigation(
     auth: FirebaseAuth = Firebase.auth,
-    onRegisterHardwareHandlers: ((KeyEvent) -> Boolean, (MotionEvent) -> Boolean) -> Unit = { _, _ -> },
+    onRegisterHardwareHandlers: (
+        (KeyEvent) -> Boolean,
+        (MotionEvent) -> Boolean,
+        () -> Unit,
+    ) -> Unit = { _, _, _ -> },
 ) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
@@ -122,12 +138,22 @@ private fun AppNavigation(
 @Composable
 private fun AuthenticatedSkyStrikerApp(
     user: FirebaseUser,
-    onRegisterHardwareHandlers: ((KeyEvent) -> Boolean, (MotionEvent) -> Boolean) -> Unit,
+    onRegisterHardwareHandlers: (
+        (KeyEvent) -> Boolean,
+        (MotionEvent) -> Boolean,
+        () -> Unit,
+    ) -> Unit,
 ) {
     val pilotDisplayName = remember(user.uid, user.displayName, user.email) {
         (user.displayName?.takeIf { it.isNotBlank() }
             ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
             ?: "ACE PILOT").take(30)
+    }
+
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val desktopEnv = remember(context, configuration) {
+        DesktopPlatform.inspect(context)
     }
 
     val viewModel: SkyStrikerViewModel = viewModel(
@@ -144,12 +170,12 @@ private fun AuthenticatedSkyStrikerApp(
                     leaderboardRepository = LeaderboardRepository(db),
                     currentUserId = user.uid,
                     pilotDisplayName = pilotDisplayName,
+                    isPcEnvironment = desktopEnv.isPcOrWindows,
                 )
             }
         },
     )
 
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
@@ -157,12 +183,15 @@ private fun AuthenticatedSkyStrikerApp(
     val route by viewModel.route.collectAsStateWithLifecycle()
     val selectedStage by viewModel.selectedStage.collectAsStateWithLifecycle()
     val selectedMode by viewModel.selectedMode.collectAsStateWithLifecycle()
+    val selectedTrainingDrill by viewModel.selectedTrainingDrill.collectAsStateWithLifecycle()
+    val selectedLeaderboardTab by viewModel.selectedLeaderboardTab.collectAsStateWithLifecycle()
     val arcadeLeaderboardState by viewModel.arcadeLeaderboardState.collectAsStateWithLifecycle()
     val endlessLeaderboardState by viewModel.endlessLeaderboardState.collectAsStateWithLifecycle()
     val trophyLeaderboardState by viewModel.trophyLeaderboardState.collectAsStateWithLifecycle()
     val myRunsState by viewModel.myRunsState.collectAsStateWithLifecycle()
     val syncMessage by viewModel.lastScoreSyncMessage.collectAsStateWithLifecycle()
     val latestAchievementToast by viewModel.latestAchievementToast.collectAsStateWithLifecycle()
+    val isGameplayActive by viewModel.isGameplayActive.collectAsStateWithLifecycle()
     val dataActionMessage by viewModel.dataActionMessage.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -186,12 +215,30 @@ private fun AuthenticatedSkyStrikerApp(
     }
 
     DisposableEffect(viewModel) {
+        val menuCallbacks = MenuKeyCallbacks(
+            onEnterTitle = viewModel::enterTitle,
+            onBack = viewModel::backToTitle,
+            onStartSortie = { viewModel.startMission() },
+            onStartEndless = { viewModel.startMission(modeOverride = GameMode.ENDLESS) },
+            onOpenHangar = viewModel::openHangar,
+            onOpenLeaderboard = viewModel::openLeaderboard,
+            onOpenAchievements = viewModel::openAchievements,
+            onToggleMute = viewModel::toggleMute,
+            onCycleMusic = viewModel::cycleMusicStyle,
+            onRemixMusic = { viewModel.remixMusicTrack() },
+            onToggleTargetFps = viewModel::toggleTargetFps,
+            onToggleHoverSteer = viewModel::toggleMouseHoverSteer,
+            onSelectCampaignIndex = viewModel::selectCampaignByNumber,
+            onStepStage = viewModel::stepStage,
+            onStepJet = viewModel::stepSelectedJet,
+            onSelectMode = viewModel::selectMode,
+            onSelectLeaderboardTab = viewModel::selectLeaderboardTab,
+        )
         val keyHandler: (KeyEvent) -> Boolean = { event ->
-            viewModel.hardwareInput.handleKeyEvent(
+            viewModel.hardwareInput.handleRouteKeyEvent(
                 event = event,
-                isPlayingRoute = viewModel.route.value == GameRoute.PLAYING,
-                onToggleMute = viewModel::toggleMute,
-                onCycleMusic = viewModel::cycleMusicStyle,
+                route = viewModel.route.value,
+                callbacks = menuCallbacks,
             )
         }
         val motionHandler: (MotionEvent) -> Boolean = { ev ->
@@ -200,7 +247,10 @@ private fun AuthenticatedSkyStrikerApp(
                 isPlayingRoute = viewModel.route.value == GameRoute.PLAYING,
             )
         }
-        onRegisterHardwareHandlers(keyHandler, motionHandler)
+        val focusLostHandler: () -> Unit = {
+            viewModel.hardwareInput.reset()
+        }
+        onRegisterHardwareHandlers(keyHandler, motionHandler, focusLostHandler)
         onDispose {
             viewModel.hardwareInput.reset()
         }
@@ -210,6 +260,7 @@ private fun AuthenticatedSkyStrikerApp(
         when (route) {
             GameRoute.SPLASH -> {
                 SplashIntroScreen(
+                    languageCode = stats.selectedLanguage,
                     onEnterTitle = viewModel::enterTitle,
                 )
             }
@@ -217,13 +268,17 @@ private fun AuthenticatedSkyStrikerApp(
                 TitleScreen(
                     stats = stats,
                     selectedStage = selectedStage,
+                    selectedTrainingDrill = selectedTrainingDrill,
                     musicStyle = musicStyle,
                     targetFps = stats.targetFps,
                     pilotDisplayName = pilotDisplayName,
+                    isDesktopMode = desktopEnv.isDesktopInputActive,
                     onSelectCampaign = viewModel::selectCampaign,
                     onSelectStage = viewModel::selectStage,
+                    onSelectTrainingDrill = viewModel::selectTrainingDrill,
                     onStartMission = { viewModel.startMission(modeOverride = GameMode.ARCADE) },
                     onStartEndless = { viewModel.startMission(modeOverride = GameMode.ENDLESS) },
+                    onStartTraining = { drill -> viewModel.startTrainingMission(drill) },
                     onOpenHangar = viewModel::openHangar,
                     onOpenLeaderboard = viewModel::openLeaderboard,
                     onOpenAchievements = viewModel::openAchievements,
@@ -235,7 +290,20 @@ private fun AuthenticatedSkyStrikerApp(
                     onSensitivityChanged = viewModel::setMovementSensitivity,
                     onUseTouchControlsChanged = viewModel::setUseTouchControls,
                     onMouseHoverSteerChanged = viewModel::setMouseHoverSteer,
+                    onAutoFireChanged = viewModel::setAutoFireEnabled,
                     onShowTrophyHudChanged = viewModel::setShowTrophyHud,
+                    onLanguageChanged = viewModel::setLanguage,
+                    onSelectGraphicsQuality = viewModel::setGraphicsQuality,
+                    onToggleGraphicsShadows = viewModel::setGraphicsShadows,
+                    onToggleGraphicsWaterReflections = viewModel::setGraphicsWaterReflections,
+                    onToggleGraphicsGlowEffects = viewModel::setGraphicsGlowEffects,
+                    onToggleGraphicsWeatherDensity = viewModel::setGraphicsWeatherDensity,
+                    onToggleGraphicsParticleDensity = viewModel::setGraphicsParticleDensity,
+                    onToggleGraphicsScreenDistortion = viewModel::setGraphicsScreenDistortion,
+                    onToggleGraphicsBloomLighting = viewModel::setGraphicsBloomLighting,
+                    onToggleSoundSpatialAudio = viewModel::setSoundSpatialAudio,
+                    onToggleSoundSynthReverb = viewModel::setSoundSynthReverb,
+                    onToggleSoundBassBoost = viewModel::setSoundBassBoost,
                 )
             }
             GameRoute.HANGAR -> {
@@ -243,10 +311,12 @@ private fun AuthenticatedSkyStrikerApp(
                     stats = stats,
                     selectedStage = selectedStage,
                     selectedMode = selectedMode,
+                    selectedTrainingDrill = selectedTrainingDrill,
                     onSelectJet = viewModel::selectJet,
                     onSelectCampaign = viewModel::selectCampaign,
                     onSelectStage = viewModel::selectStage,
                     onSelectMode = viewModel::selectMode,
+                    onSelectTrainingDrill = viewModel::selectTrainingDrill,
                     onLaunchMission = { viewModel.startMission() },
                     onBack = viewModel::backToTitle,
                 )
@@ -261,16 +331,33 @@ private fun AuthenticatedSkyStrikerApp(
                     movementSensitivity = stats.movementSensitivity,
                     useTouchControls = stats.useTouchControls,
                     mouseHoverSteer = stats.mouseHoverSteer,
+                    autoFireEnabled = stats.autoFireEnabled,
+                    isDesktopMode = desktopEnv.isDesktopInputActive,
                     syncMessage = syncMessage,
                     onToggleMute = viewModel::toggleMute,
                     onCycleMusicStyle = viewModel::cycleMusicStyle,
+                    onRemixMusic = viewModel::remixMusicTrack,
+                    musicRemixLabel = viewModel::currentMusicRemixLabel,
                     onToggleTargetFps = viewModel::toggleTargetFps,
                     onSensitivityChanged = viewModel::setMovementSensitivity,
                     onUseTouchControlsChanged = viewModel::setUseTouchControls,
                     onMouseHoverSteerChanged = viewModel::setMouseHoverSteer,
+                    onAutoFireChanged = viewModel::setAutoFireEnabled,
                     onShowTrophyHudChanged = viewModel::setShowTrophyHud,
+                    onSelectGraphicsQuality = viewModel::setGraphicsQuality,
+                    onToggleGraphicsShadows = viewModel::setGraphicsShadows,
+                    onToggleGraphicsWaterReflections = viewModel::setGraphicsWaterReflections,
+                    onToggleGraphicsGlowEffects = viewModel::setGraphicsGlowEffects,
+                    onToggleGraphicsWeatherDensity = viewModel::setGraphicsWeatherDensity,
+                    onToggleGraphicsParticleDensity = viewModel::setGraphicsParticleDensity,
+                    onToggleGraphicsScreenDistortion = viewModel::setGraphicsScreenDistortion,
+                    onToggleGraphicsBloomLighting = viewModel::setGraphicsBloomLighting,
+                    onToggleSoundSpatialAudio = viewModel::setSoundSpatialAudio,
+                    onToggleSoundSynthReverb = viewModel::setSoundSynthReverb,
+                    onToggleSoundBassBoost = viewModel::setSoundBassBoost,
                     onPinTrophy = viewModel::setTrackedTrophyId,
                     onLiveHudSample = viewModel::checkLiveTrophyUnlocks,
+                    onGameplayActiveChanged = viewModel::setGameplayActive,
                     onSyncMusic = viewModel::syncMusicForHud,
                     onOpenLeaderboard = viewModel::openLeaderboard,
                     onReturnHangar = viewModel::returnToHangarFromGame,
@@ -286,6 +373,9 @@ private fun AuthenticatedSkyStrikerApp(
                     endlessState = endlessLeaderboardState,
                     trophyState = trophyLeaderboardState,
                     myRunsState = myRunsState,
+                    selectedTabIndex = selectedLeaderboardTab,
+                    onSelectTabIndex = viewModel::selectLeaderboardTab,
+                    languageCode = stats.selectedLanguage,
                     onBack = viewModel::backToTitle,
                     onSignOut = {
                         viewModel.setAppForeground(false)
@@ -300,6 +390,7 @@ private fun AuthenticatedSkyStrikerApp(
                 AchievementsScreen(
                     stats = stats,
                     trackedTrophyId = stats.trackedTrophyId,
+                    languageCode = stats.selectedLanguage,
                     onPinTrophy = viewModel::setTrackedTrophyId,
                     onBack = viewModel::backToTitle,
                 )
@@ -310,6 +401,7 @@ private fun AuthenticatedSkyStrikerApp(
                     pilotDisplayName = pilotDisplayName,
                     currentUserId = viewModel.currentUserId,
                     actionMessage = dataActionMessage,
+                    languageCode = stats.selectedLanguage,
                     onDismissActionMessage = viewModel::dismissDataActionMessage,
                     onSaveAllData = viewModel::saveAllDataManual,
                     onResumeMission = viewModel::resumeSavedMission,
@@ -322,6 +414,7 @@ private fun AuthenticatedSkyStrikerApp(
             }
         }
 
+        val allowTrophyToast = route != GameRoute.PLAYING || !isGameplayActive
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -329,7 +422,7 @@ private fun AuthenticatedSkyStrikerApp(
                 .align(Alignment.TopCenter),
         ) {
             AchievementToast(
-                achievement = latestAchievementToast,
+                achievement = if (allowTrophyToast) latestAchievementToast else null,
                 onDismiss = viewModel::dismissAchievementToast,
             )
         }

@@ -39,12 +39,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.LeaderboardEntry
+import com.example.data.Localization
 import com.example.data.PilotRunRecord
 import com.example.data.TrophyLeaderboardEntry
 import com.example.data.UiState
@@ -85,12 +88,24 @@ fun LeaderboardScreen(
     endlessState: UiState<List<LeaderboardEntry>>,
     trophyState: UiState<List<TrophyLeaderboardEntry>>,
     myRunsState: UiState<List<PilotRunRecord>>,
+    selectedTabIndex: Int = 0,
+    onSelectTabIndex: (Int) -> Unit = {},
+    languageCode: String = "en",
     onBack: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
 
-    var activeTab by remember { mutableStateOf(LeaderboardTab.CAMPAIGN) }
+    val tabs = LeaderboardTab.entries
+    var localTabIndex by remember(selectedTabIndex) {
+        mutableIntStateOf(selectedTabIndex.coerceIn(0, tabs.lastIndex))
+    }
+    val activeTab = tabs[localTabIndex.coerceIn(0, tabs.lastIndex)]
+    val selectTab: (LeaderboardTab) -> Unit = { tab ->
+        val idx = tabs.indexOf(tab)
+        localTabIndex = idx
+        onSelectTabIndex(idx)
+    }
 
     Box(
         modifier = Modifier
@@ -101,7 +116,7 @@ fun LeaderboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .widthIn(max = 680.dp)
+                .widthIn(max = 780.dp)
                 .align(Alignment.Center)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
@@ -127,13 +142,13 @@ fun LeaderboardScreen(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "SQUADRON RANKINGS",
+                        text = Localization.getString(languageCode, "squadron_rankings"),
                         style = MaterialTheme.typography.labelSmall,
                         color = ArcadeCyan,
                         letterSpacing = 2.sp,
                     )
                     Text(
-                        text = "LEADERSHIP BOARD",
+                        text = Localization.getString(languageCode, "leadership_board"),
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary,
                     )
@@ -226,41 +241,41 @@ fun LeaderboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 LeaderboardTabButton(
-                    label = "CAMPAIGN",
+                    label = Localization.getString(languageCode, "tab_campaign"),
                     icon = Icons.Filled.EmojiEvents,
                     selected = activeTab == LeaderboardTab.CAMPAIGN,
                     accent = ArcadeCyan,
-                    onClick = { activeTab = LeaderboardTab.CAMPAIGN },
+                    onClick = { selectTab(LeaderboardTab.CAMPAIGN) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("leaderboard_tab_arcade"),
                 )
                 LeaderboardTabButton(
-                    label = "ENDLESS",
+                    label = Localization.getString(languageCode, "tab_endless"),
                     icon = Icons.Filled.AllInclusive,
                     selected = activeTab == LeaderboardTab.ENDLESS,
                     accent = AfterburnerGold,
-                    onClick = { activeTab = LeaderboardTab.ENDLESS },
+                    onClick = { selectTab(LeaderboardTab.ENDLESS) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("leaderboard_tab_endless"),
                 )
                 LeaderboardTabButton(
-                    label = "TROPHIES",
+                    label = Localization.getString(languageCode, "tab_trophies"),
                     icon = Icons.Filled.MilitaryTech,
                     selected = activeTab == LeaderboardTab.TROPHIES,
                     accent = TrophyTier.PLATINUM.color,
-                    onClick = { activeTab = LeaderboardTab.TROPHIES },
+                    onClick = { selectTab(LeaderboardTab.TROPHIES) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("leaderboard_tab_trophies"),
                 )
                 LeaderboardTabButton(
-                    label = "MY RUNS",
+                    label = Localization.getString(languageCode, "tab_my_runs"),
                     icon = Icons.Filled.History,
                     selected = activeTab == LeaderboardTab.MY_RUNS,
                     accent = RadarEmerald,
-                    onClick = { activeTab = LeaderboardTab.MY_RUNS },
+                    onClick = { selectTab(LeaderboardTab.MY_RUNS) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("leaderboard_tab_runs"),
@@ -340,7 +355,9 @@ private fun LeaderboardTabButton(
             width = if (selected) 1.5.dp else 1.dp,
             color = if (selected) accent else CockpitBorder,
         ),
-        modifier = modifier.height(48.dp),
+        modifier = modifier
+            .height(48.dp)
+            .pointerHoverIcon(PointerIcon.Hand),
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -486,7 +503,7 @@ private fun LeaderboardEntryRow(
                         text = if (isEndless) {
                             "${entry.jetCallsign} • WAVE ${entry.endlessWave} • MAX x${entry.maxCombo.coerceAtLeast(1L)}"
                         } else {
-                            "${entry.jetCallsign} • STG ${entry.stageReached}/100 • MAX x${entry.maxCombo.coerceAtLeast(1L)}"
+                            "${entry.jetCallsign} • STG ${entry.stageReached}/1000 • MAX x${entry.maxCombo.coerceAtLeast(1L)}"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
@@ -731,7 +748,7 @@ private fun PilotRunCard(run: PilotRunRecord) {
                         shape = RoundedCornerShape(6.dp),
                     ) {
                         Text(
-                            text = if (isEndless) "ENDLESS W${run.endlessWave}" else "CAMPAIGN STG ${run.stageReached}/100",
+                            text = if (isEndless) "ENDLESS W${run.endlessWave}" else "CAMPAIGN STG ${run.stageReached}/1000",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = modeColor,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),

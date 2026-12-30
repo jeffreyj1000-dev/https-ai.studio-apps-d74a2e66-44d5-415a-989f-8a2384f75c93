@@ -157,7 +157,7 @@ class LeaderboardRepository(
         val safeMedalScore = snapshot.medalScore.toLong().coerceIn(0L, MAX_SCORE)
         val safeCancelScore = snapshot.cancelBonusScore.toLong().coerceIn(0L, MAX_SCORE)
         val safeClearScore = snapshot.clearBonusScore.toLong().coerceIn(0L, MAX_SCORE)
-        val safeStageReached = snapshot.stageNumber.toLong().coerceIn(1L, 100L)
+        val safeStageReached = snapshot.stageNumber.toLong().coerceIn(1L, 1000L)
         val safeEndlessWave = snapshot.endlessWave.toLong().coerceIn(1L, 9999L)
         val safeRank = if (snapshot.pilotRank in VALID_RANKS) snapshot.pilotRank else "C"
         val safeMaxCombo = snapshot.maxCombo.toLong().coerceIn(0L, 99L)

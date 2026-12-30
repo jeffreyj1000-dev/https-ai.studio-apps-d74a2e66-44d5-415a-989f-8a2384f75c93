@@ -45,14 +45,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.model.JetType
 import com.example.game.model.WeaponPattern
+import com.example.game.model.combatStyle
+import com.example.game.model.escapeSummary
 import com.example.game.model.fireIntervalMillis
 import com.example.game.model.fireRateRating
+import com.example.game.model.grantsPowerOnSpecial
 import com.example.game.model.powerUpTier
 import com.example.game.model.powerUpTiers
 import com.example.game.model.shotsPerSecond
 import com.example.game.model.specialMoveDescription
 import com.example.game.model.specialMoveName
 import com.example.game.model.volleysPerSecond
+import com.example.game.model.weaponRole
+import com.example.data.Localization
 import com.example.game.sprites.SpriteAtlas
 import com.example.ui.theme.AfterburnerGold
 import com.example.ui.theme.AlertCrimson
@@ -76,6 +81,7 @@ fun FighterSpotlightHeaderCard(
     jet: JetType,
     animClock: Float,
     previewPowerLevel: Int,
+    languageCode: String = "en",
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -154,7 +160,7 @@ fun FighterSpotlightHeaderCard(
                     }
 
                     Text(
-                        text = jet.country.displayName.uppercase(),
+                        text = Localization.getCountryName(languageCode, jet.country).uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = TextSecondary,
                     )
@@ -176,14 +182,14 @@ fun FighterSpotlightHeaderCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         TelemetryChip(
-                            label = "LV$previewPowerLevel FIRE",
+                            label = "${Localization.getString(languageCode, "test_lv")}$previewPowerLevel ${Localization.getString(languageCode, "primary_arsenal")}",
                             value = "${String.format("%.1f", jet.shotsPerSecond(previewPowerLevel))}/s",
                             accent = AfterburnerGold,
                             modifier = Modifier.weight(1f),
                         )
                         TelemetryChip(
-                            label = "SHIELD",
-                            value = "${jet.maxShield} LAYERS",
+                            label = Localization.getString(languageCode, "shield_strength"),
+                            value = "${jet.maxShield} ${Localization.getString(languageCode, "layers")}",
                             accent = ArcadeCyan,
                             modifier = Modifier.weight(1f),
                         )
@@ -226,7 +232,90 @@ fun FighterSpotlightHeaderCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (jet.grantsPowerOnSpecial) {
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Surface(
+                                color = RadarEmerald.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(4.dp),
+                                border = BorderStroke(0.8.dp, RadarEmerald.copy(alpha = 0.65f)),
+                            ) {
+                                Text(
+                                    text = "+1 PWR ON SPECIAL (10s STACK)",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = RadarEmerald,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Fighter Unique Combat Style + Weapon Role + Instant Escape Bomb Summary
+            val style = jet.combatStyle
+            val role = jet.weaponPattern.weaponRole
+            Surface(
+                color = CockpitSurface.copy(alpha = 0.85f),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, jet.accentColor.copy(alpha = 0.42f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "STYLE: ${style.styleName}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = jet.accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            color = RadarEmerald.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(5.dp),
+                            border = BorderStroke(0.8.dp, RadarEmerald.copy(alpha = 0.6f)),
+                        ) {
+                            Text(
+                                text = role.shortBadge,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = RadarEmerald,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = style.perkSummary,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "ESCAPE: ${jet.bombPattern.escapeSummary}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -328,20 +417,40 @@ fun FighterHangarBayCanvas(
                 )
             }
 
-            // Flickering dual afterburners
-            val flameH = spriteSize * (0.24f + 0.08f * sin(animClock * 36f))
+            // Flickering dual afterburners (Switch-style multi-layered plasma plume)
+            val flameH = spriteSize * (0.26f + 0.08f * sin(animClock * 36f))
             drawOval(
-                color = AfterburnerGold.copy(alpha = 0.90f),
+                color = Color(0xFFFF5722).copy(alpha = 0.44f),
+                topLeft = Offset(jetCenterX - spriteSize * 0.21f, jetCenterY + spriteSize * 0.27f),
+                size = Size(spriteSize * 0.20f, flameH * 1.25f),
+            )
+            drawOval(
+                color = Color(0xFFFF5722).copy(alpha = 0.44f),
+                topLeft = Offset(jetCenterX + spriteSize * 0.01f, jetCenterY + spriteSize * 0.27f),
+                size = Size(spriteSize * 0.20f, flameH * 1.25f),
+            )
+            drawOval(
+                color = AfterburnerGold.copy(alpha = 0.92f),
                 topLeft = Offset(jetCenterX - spriteSize * 0.17f, jetCenterY + spriteSize * 0.28f),
                 size = Size(spriteSize * 0.12f, flameH),
             )
             drawOval(
-                color = AfterburnerGold.copy(alpha = 0.90f),
+                color = AfterburnerGold.copy(alpha = 0.92f),
                 topLeft = Offset(jetCenterX + spriteSize * 0.05f, jetCenterY + spriteSize * 0.28f),
                 size = Size(spriteSize * 0.12f, flameH),
             )
+            drawOval(
+                color = Color.White.copy(alpha = 0.92f),
+                topLeft = Offset(jetCenterX - spriteSize * 0.14f, jetCenterY + spriteSize * 0.28f),
+                size = Size(spriteSize * 0.06f, flameH * 0.55f),
+            )
+            drawOval(
+                color = Color.White.copy(alpha = 0.92f),
+                topLeft = Offset(jetCenterX + spriteSize * 0.08f, jetCenterY + spriteSize * 0.28f),
+                size = Size(spriteSize * 0.06f, flameH * 0.55f),
+            )
 
-            // Banking pixel-art fighter sprite
+            // Banking HD Switch-rendered fighter sprite
             val bankSin = sin(animClock * 2.2f)
             val tilt = when {
                 bankSin < -0.55f -> -1
@@ -351,13 +460,13 @@ fun FighterHangarBayCanvas(
             val sprite = SpriteAtlas.getPlayerSprite(jet, tilt)
             val pxSize = spriteSize.roundToInt()
             drawImage(
-                image = sprite.normal,
+                image = sprite.hdNormal,
                 dstOffset = IntOffset(
                     (jetCenterX - pxSize * 0.5f).roundToInt(),
                     (jetCenterY - pxSize * 0.5f).roundToInt(),
                 ),
                 dstSize = IntSize(pxSize, pxSize),
-                filterQuality = FilterQuality.None,
+                filterQuality = FilterQuality.High,
             )
         }
 
@@ -554,6 +663,7 @@ private fun DrawScope.drawLiveWeaponPreview(
 @Composable
 fun FighterShieldAndStatsCard(
     jet: JetType,
+    languageCode: String = "en",
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -587,7 +697,7 @@ fun FighterShieldAndStatsCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "SHIELD STRENGTH",
+                                text = Localization.getString(languageCode, "shield_strength"),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                 color = ArcadeCyan,
                             )
@@ -614,7 +724,7 @@ fun FighterShieldAndStatsCard(
                         }
                         Spacer(modifier = Modifier.height(5.dp))
                         Text(
-                            text = "${jet.maxShield} / 5 LAYERS • +1 / ${String.format("%.1f", jet.shieldRegenSec)}s",
+                            text = "${jet.maxShield} / 5 ${Localization.getString(languageCode, "layers")} • +1 / ${String.format("%.1f", jet.shieldRegenSec)}s",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                             color = TextPrimary,
                             maxLines = 1,
@@ -639,7 +749,7 @@ fun FighterShieldAndStatsCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "GENERATOR CORE",
+                                text = Localization.getString(languageCode, "generator_core"),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                                 color = PlasmaViolet,
                             )
@@ -742,6 +852,7 @@ fun FireRatePowerUpCard(
     jet: JetType,
     previewPowerLevel: Int,
     onSelectPowerLevel: (Int) -> Unit,
+    languageCode: String = "en",
     modifier: Modifier = Modifier,
 ) {
     val tiers = jet.weaponPattern.powerUpTiers()
@@ -774,11 +885,39 @@ fun FireRatePowerUpCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
-                        Text(
-                            text = "FIRE RATE & WEAPON POWER-UPS",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = AfterburnerGold,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = Localization.getString(languageCode, "powerup_progression"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = AfterburnerGold,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                color = ArcadeCyan.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(4.dp),
+                                border = BorderStroke(0.8.dp, ArcadeCyan.copy(alpha = 0.55f)),
+                            ) {
+                                Text(
+                                    text = jet.weaponPattern.weaponRole.roleTitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
+                                    color = ArcadeCyan,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Surface(
+                                color = AfterburnerGold.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(4.dp),
+                                border = BorderStroke(0.8.dp, AfterburnerGold.copy(alpha = 0.55f)),
+                            ) {
+                                Text(
+                                    text = "10s STACK",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
+                                    color = AfterburnerGold,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
                         Text(
                             text = jet.weaponName,
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
@@ -830,7 +969,7 @@ fun FireRatePowerUpCard(
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
-                                text = "LV ${tier.level}",
+                                text = "${Localization.getString(languageCode, "test_lv")}${tier.level}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
@@ -863,7 +1002,7 @@ fun FireRatePowerUpCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "LV ${activeTier.level} • ${activeTier.label}",
+                            text = "${Localization.getString(languageCode, "test_lv")}${activeTier.level} • ${activeTier.label}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = ArcadeCyan,
                         )

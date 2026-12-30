@@ -534,6 +534,14 @@ enum class SpecialMoveStyle {
     PLASMA_VORTEX_SURGE,
 }
 
+val JetType.grantsPowerOnSpecial: Boolean
+    get() = when (specialMoveStyle) {
+        SpecialMoveStyle.ION_SHOCKWAVE_RING,
+        SpecialMoveStyle.PLASMA_VORTEX_SURGE,
+        SpecialMoveStyle.WINGMAN_BLITZ_VOLLEY -> true
+        else -> false
+    }
+
 val JetType.specialMoveStyle: SpecialMoveStyle
     get() = when (this) {
         JetType.EAGLE -> SpecialMoveStyle.ION_SHOCKWAVE_RING

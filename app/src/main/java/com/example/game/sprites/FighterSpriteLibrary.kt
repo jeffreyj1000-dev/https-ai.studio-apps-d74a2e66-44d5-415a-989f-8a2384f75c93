@@ -748,7 +748,11 @@ object FighterSpriteLibrary {
                 'W' to 0xFFF8FAFC.toInt(),
                 'S' to 0xFFCBD5E1.toInt(),
                 'A' to 0xFF64748B.toInt(),
+                'M' to 0xFF94A3B8.toInt(),
                 'D' to 0xFF334155.toInt(),
+                'X' to 0xFF1E293B.toInt(),
+                'P' to 0xFFE040FB.toInt(),
+                'B' to 0xFF3B82F6.toInt(),
                 'R' to 0xFFFF1744.toInt(),
                 'G' to 0xFF00E676.toInt(),
                 'Y' to 0xFFFACC15.toInt(),
@@ -766,6 +770,14 @@ object FighterSpriteLibrary {
                 1 -> PixelSpriteCompiler.compile(template.leftRows, palette, mirrorHorizontal = true)
                 else -> PixelSpriteCompiler.compile(template.centerRows, palette, mirrorHorizontal = false)
             }
+        }
+    }
+
+    fun preloadAll() {
+        for (jet in JetType.entries) {
+            getSprite(jet, -1)
+            getSprite(jet, 0)
+            getSprite(jet, 1)
         }
     }
 }

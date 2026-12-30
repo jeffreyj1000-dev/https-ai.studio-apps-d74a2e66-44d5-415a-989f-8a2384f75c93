@@ -47,7 +47,7 @@ fun AchievementToast(
 ) {
     LaunchedEffect(achievement) {
         if (achievement != null) {
-            delay(4000L)
+            delay(1000L)
             onDismiss()
         }
     }

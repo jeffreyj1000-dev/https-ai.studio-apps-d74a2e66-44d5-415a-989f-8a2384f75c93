@@ -36,6 +36,10 @@ object AchievementEvaluator {
         val effectiveBombs = stats.totalBombsUsed + (if (liveActive) liveHud?.bombsUsed ?: 0 else 0)
         val effectiveSpecials = stats.totalSpecialsUsed + (if (liveActive) liveHud?.specialsUsed ?: 0 else 0)
         val effectiveBosses = stats.totalBossesDefeated + (if (liveActive) liveHud?.bossesDefeated ?: 0 else 0)
+        val effectiveRareDefeated = stats.totalRareDefeated + (if (liveActive) liveHud?.rareEnemiesDefeated ?: 0 else 0)
+        val effectiveSecretDefeated = stats.totalSecretDefeated + (if (liveActive) liveHud?.secretEnemiesDefeated ?: 0 else 0)
+        val effectiveTurretsDestroyed = stats.totalTurretsDestroyed + (if (liveActive) liveHud?.turretsDestroyed ?: 0 else 0)
+        val effectiveMaxPowerReached = stats.totalMaxPowerReached + (if (liveActive) liveHud?.maxPowerReachedCount ?: 0 else 0)
         val effectiveCareerScore = (stats.totalScoreAccumulated + unsavedScore.toLong())
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
@@ -89,18 +93,21 @@ object AchievementEvaluator {
 
                 // Combat Kills
                 AchievementId.KILL_10,
-                AchievementId.KILL_25,
                 AchievementId.KILL_50,
                 AchievementId.ENEMY_HUNTER_100,
-                AchievementId.KILL_250,
                 AchievementId.ENEMY_HUNTER_500,
                 AchievementId.ENEMY_HUNTER_1000,
-                AchievementId.KILL_2500,
                 AchievementId.KILL_5000,
                 AchievementId.KILL_10000,
                 AchievementId.KILL_25000,
                 AchievementId.ENEMY_HUNTER_50K,
                 -> effectiveEnemies
+
+                // Rare Hunts
+                AchievementId.RARE_HUNTER_1,
+                AchievementId.RARE_HUNTER_10,
+                AchievementId.RARE_HUNTER_35,
+                -> effectiveRareDefeated
 
                 // Combos
                 AchievementId.COMBO_X3,
@@ -111,41 +118,50 @@ object AchievementEvaluator {
 
                 // Bosses
                 AchievementId.BOSS_SLAYER_1,
-                AchievementId.BOSS_SLAYER_3,
                 AchievementId.BOSS_SLAYER_5,
                 AchievementId.BOSS_SLAYER_10,
-                AchievementId.BOSS_SLAYER_20,
-                AchievementId.BOSS_SLAYER_35,
                 AchievementId.BOSS_SLAYER_50,
                 AchievementId.BOSS_SLAYER_75,
                 AchievementId.BOSS_GODSLAYER_100,
                 -> effectiveBosses
 
+                // Secret Hunts
+                AchievementId.SECRET_HUNTER_1,
+                AchievementId.SECRET_HUNTER_5,
+                AchievementId.SECRET_HUNTER_15,
+                -> effectiveSecretDefeated
+
+                // Breakable Boss Parts
+                AchievementId.PARTS_BREAKER_1,
+                AchievementId.PARTS_BREAKER_15,
+                AchievementId.PARTS_BREAKER_50,
+                -> effectiveTurretsDestroyed
+
                 // Bombs
                 AchievementId.BOMB_1,
-                AchievementId.BOMB_5,
                 AchievementId.BOMB_10,
                 AchievementId.BOMB_SPECIALIST,
-                AchievementId.BOMB_50,
                 AchievementId.BOMB_100,
                 -> effectiveBombs
 
                 // Specials
                 AchievementId.SPECIAL_1,
-                AchievementId.SPECIAL_5,
                 AchievementId.SPECIAL_15,
-                AchievementId.SPECIAL_30,
                 AchievementId.SPECIAL_60,
                 AchievementId.SPECIAL_120,
                 -> effectiveSpecials
 
                 // Medals
                 AchievementId.MEDAL_5,
-                AchievementId.MEDAL_25,
                 AchievementId.MEDAL_100,
                 AchievementId.MEDAL_300,
                 AchievementId.MEDAL_750,
                 -> effectiveMedals
+
+                // Lv.4 Power Overdrive
+                AchievementId.OVERDRIVE_POWER_1,
+                AchievementId.OVERDRIVE_POWER_10,
+                -> effectiveMaxPowerReached
 
                 // Jets Flown
                 AchievementId.JETS_2,
@@ -172,7 +188,6 @@ object AchievementEvaluator {
                 -> effectiveEndlessScore
 
                 // High Score
-                AchievementId.HIGH_SCORER_75K,
                 AchievementId.HIGH_SCORER_100K,
                 AchievementId.HIGH_SCORER_250K,
                 AchievementId.HIGH_SCORER_500K,
@@ -188,10 +203,14 @@ object AchievementEvaluator {
 
                 // Sorties
                 AchievementId.SORTIES_1,
-                AchievementId.SORTIES_5,
                 AchievementId.SORTIES_15,
                 AchievementId.SORTIES_40,
                 -> stats.totalSortiesPlayed
+
+                // Replayed Stage Victories
+                AchievementId.REPLAY_VICTORY_1,
+                AchievementId.REPLAY_VICTORY_5,
+                -> stats.replayedStagesCleared
 
                 // No-Miss Stages
                 AchievementId.UNTOUCHABLE_1,
